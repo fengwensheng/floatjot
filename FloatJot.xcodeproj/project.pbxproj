@@ -1,0 +1,475 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		378F99ABD9916AA7C9C0DED5 /* NoteCore in Frameworks */ = {isa = PBXBuildFile; productRef = 84E32A6DD2360A7CBD3948B1 /* NoteCore */; };
+		A91639BC80B2F9C193AEC7E1 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = 5BF0249F17B7B3ECDA5B7F56 /* KeyboardShortcuts */; };
+		AA38617F827DFDEF8295EEB4 /* AXBrowserContextReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6A1DE9D60B787651AC28B85 /* AXBrowserContextReader.swift */; };
+		1216F4975E71D0F55DB272C1 /* BrowserTabReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEC646F0A967250C2E0D63B0 /* BrowserTabReader.swift */; };
+		AD67DED9056BF908C2659331 /* ContextCaptureProtocols.swift in Sources */ = {isa = PBXBuildFile; fileRef = C722D7314E99BE85AC87CDFB /* ContextCaptureProtocols.swift */; };
+		90DDA2344A40C72476B86D47 /* ContextCaptureService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB50EE4FB1EBBF7DB76DD3FA /* ContextCaptureService.swift */; };
+		1EA7872F31109B0D84C98661 /* PermissionChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8B9894A436B62F3C8AF7E28 /* PermissionChecker.swift */; };
+		5E6DDBB2534CB0FB26A783A2 /* SelectionCapturer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1392EF3AF37695BE8C4A17FE /* SelectionCapturer.swift */; };
+		5832F9F702BFF19AC6E36FE7 /* FloatJotApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 576E578974FCAEE311A84EC1 /* FloatJotApp.swift */; };
+		68C9DE3B9FB8F71C75FD58EA /* NativeTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 645AB6C4EADECE547185B948 /* NativeTextView.swift */; };
+		7F0406C07D35C7CF4401F96B /* QuickNotePanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4C35E7CC6DC6608738B5FD9 /* QuickNotePanelView.swift */; };
+		478E5E3069C6D8175BFDA954 /* QuickNoteViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A342E7B1143F80BE6E5CF455 /* QuickNoteViewModel.swift */; };
+		66DB80039C55F5A4A49C8CD7 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1831FA98DA9E2D8AB6174F /* SettingsView.swift */; };
+		32A79E5F37B37DCD0C978F10 /* StationeryTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22172BACCF37F152BDC8A817 /* StationeryTheme.swift */; };
+		1FBF66282F9A343E33AE0694 /* EdgeHandleController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E2BA142D026B76F79BB5E78 /* EdgeHandleController.swift */; };
+		B0EB6A810205E97C99CA1ADF /* EdgeHandleWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33524FB0C5FA0248AED7C588 /* EdgeHandleWindow.swift */; };
+		02C56DC05780617EA4E068B4 /* FloatingPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6E81E1D638E8D9882D08220 /* FloatingPanel.swift */; };
+		A4F1E5A646FF32F1891F4372 /* FloatingPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6DB71C92C4689CE3E7353BE /* FloatingPanelController.swift */; };
+		51ED194B53A60929A4C2D7E8 /* GlobalHotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F37F7EC274F355685AFDB91 /* GlobalHotkeyManager.swift */; };
+		2B7162DD4B90001C7B41E036 /* MenuBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30E96F080321030E89782522 /* MenuBarController.swift */; };
+		E20D65A0880BD5E6BB7E1987 /* SystemClipboardAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C155D49317A73149CC3C552 /* SystemClipboardAdapter.swift */; };
+		EF1628C05BD7273D141A4161 /* UserDefaultsPreferencesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18D9F8CB75665919FBF59351 /* UserDefaultsPreferencesStore.swift */; };
+		3156F91BDB39B782CBE1F534 /* ContextCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472D5A24E0159EA666458A07 /* ContextCaptureTests.swift */; };
+		3EE93D8C1969FE04889656E6 /* EdgeHandleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FF0F87525156FCAD7D44340 /* EdgeHandleTests.swift */; };
+		4907F56855F22FD967819B85 /* FloatingShellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C0C44C1A482620976CEF7C /* FloatingShellTests.swift */; };
+		17AACA34A35EE872D2C5C859 /* QuickNoteViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E78C239D45B5AEF79BFD9CFB /* QuickNoteViewModelTests.swift */; };
+		43B184778256454213C0C517 /* SettingsIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DC23CCA3ED361D74F76A6B6 /* SettingsIntegrationTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		68FA37917432A0A1D9E0A8D1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 30608FDD172898CF4B1797B4 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4463214C206F029C3B6CF93B;
+			remoteInfo = FloatJot;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		A802F398D810872E35B7CFFD /* FloatJot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FloatJot.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		381FD22967FE9B217DF19A37 /* FloatJotAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FloatJotAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		3273D064A9008367C810E838 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		97426D0DF7E01E8B40F3A16B /* FloatJot.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FloatJot.entitlements; sourceTree = "<group>"; };
+		95F21F7166ACB29E6E7A9517 /* Packages/NoteCore */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Packages/NoteCore; sourceTree = "<group>"; };
+		F6A1DE9D60B787651AC28B85 /* AXBrowserContextReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ContextCapture/AXBrowserContextReader.swift"; sourceTree = "<group>"; };
+		EEC646F0A967250C2E0D63B0 /* BrowserTabReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ContextCapture/BrowserTabReader.swift"; sourceTree = "<group>"; };
+		C722D7314E99BE85AC87CDFB /* ContextCaptureProtocols.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ContextCapture/ContextCaptureProtocols.swift"; sourceTree = "<group>"; };
+		AB50EE4FB1EBBF7DB76DD3FA /* ContextCaptureService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ContextCapture/ContextCaptureService.swift"; sourceTree = "<group>"; };
+		B8B9894A436B62F3C8AF7E28 /* PermissionChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ContextCapture/PermissionChecker.swift"; sourceTree = "<group>"; };
+		1392EF3AF37695BE8C4A17FE /* SelectionCapturer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ContextCapture/SelectionCapturer.swift"; sourceTree = "<group>"; };
+		576E578974FCAEE311A84EC1 /* FloatJotApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatJotApp.swift"; sourceTree = "<group>"; };
+		645AB6C4EADECE547185B948 /* NativeTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatUI/NativeTextView.swift"; sourceTree = "<group>"; };
+		E4C35E7CC6DC6608738B5FD9 /* QuickNotePanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatUI/QuickNotePanelView.swift"; sourceTree = "<group>"; };
+		A342E7B1143F80BE6E5CF455 /* QuickNoteViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatUI/QuickNoteViewModel.swift"; sourceTree = "<group>"; };
+		7A1831FA98DA9E2D8AB6174F /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatUI/SettingsView.swift"; sourceTree = "<group>"; };
+		22172BACCF37F152BDC8A817 /* StationeryTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatUI/Theme/StationeryTheme.swift"; sourceTree = "<group>"; };
+		9E2BA142D026B76F79BB5E78 /* EdgeHandleController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatingShell/EdgeHandleController.swift"; sourceTree = "<group>"; };
+		33524FB0C5FA0248AED7C588 /* EdgeHandleWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatingShell/EdgeHandleWindow.swift"; sourceTree = "<group>"; };
+		F6E81E1D638E8D9882D08220 /* FloatingPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatingShell/FloatingPanel.swift"; sourceTree = "<group>"; };
+		E6DB71C92C4689CE3E7353BE /* FloatingPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatingShell/FloatingPanelController.swift"; sourceTree = "<group>"; };
+		4F37F7EC274F355685AFDB91 /* GlobalHotkeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatingShell/GlobalHotkeyManager.swift"; sourceTree = "<group>"; };
+		30E96F080321030E89782522 /* MenuBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatingShell/MenuBarController.swift"; sourceTree = "<group>"; };
+		4C155D49317A73149CC3C552 /* SystemClipboardAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Infrastructure/SystemClipboardAdapter.swift"; sourceTree = "<group>"; };
+		18D9F8CB75665919FBF59351 /* UserDefaultsPreferencesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Infrastructure/UserDefaultsPreferencesStore.swift"; sourceTree = "<group>"; };
+		472D5A24E0159EA666458A07 /* ContextCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ContextCaptureTests.swift"; sourceTree = "<group>"; };
+		0FF0F87525156FCAD7D44340 /* EdgeHandleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EdgeHandleTests.swift"; sourceTree = "<group>"; };
+		E0C0C44C1A482620976CEF7C /* FloatingShellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatingShellTests.swift"; sourceTree = "<group>"; };
+		E78C239D45B5AEF79BFD9CFB /* QuickNoteViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "QuickNoteViewModelTests.swift"; sourceTree = "<group>"; };
+		7DC23CCA3ED361D74F76A6B6 /* SettingsIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsIntegrationTests.swift"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0E11BAECE2F0F99D25855549 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				378F99ABD9916AA7C9C0DED5 /* NoteCore in Frameworks */,
+				A91639BC80B2F9C193AEC7E1 /* KeyboardShortcuts in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C019D5F2AAB02EE11420CC02 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		3C9D7F1ECE6B1C2C05B9A223 = {
+			isa = PBXGroup;
+			children = (
+				FDBDEEC77EA1DB023A30F615 /* FloatJotApp */,
+				616A58DA5262901E63F04149 /* FloatJotAppTests */,
+				9139E26E6F4A033E55C63787 /* Packages */,
+				5ADE8A4128725EB9150C196B /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		FDBDEEC77EA1DB023A30F615 /* FloatJotApp */ = {
+			isa = PBXGroup;
+			children = (
+				3273D064A9008367C810E838,
+				97426D0DF7E01E8B40F3A16B,
+				F6A1DE9D60B787651AC28B85,
+				EEC646F0A967250C2E0D63B0,
+				C722D7314E99BE85AC87CDFB,
+				AB50EE4FB1EBBF7DB76DD3FA,
+				B8B9894A436B62F3C8AF7E28,
+				1392EF3AF37695BE8C4A17FE,
+				576E578974FCAEE311A84EC1,
+				645AB6C4EADECE547185B948,
+				E4C35E7CC6DC6608738B5FD9,
+				A342E7B1143F80BE6E5CF455,
+				7A1831FA98DA9E2D8AB6174F,
+				22172BACCF37F152BDC8A817,
+				9E2BA142D026B76F79BB5E78,
+				33524FB0C5FA0248AED7C588,
+				F6E81E1D638E8D9882D08220,
+				E6DB71C92C4689CE3E7353BE,
+				4F37F7EC274F355685AFDB91,
+				30E96F080321030E89782522,
+				4C155D49317A73149CC3C552,
+				18D9F8CB75665919FBF59351,
+			);
+			path = FloatJotApp;
+			sourceTree = "<group>";
+		};
+		616A58DA5262901E63F04149 /* FloatJotAppTests */ = {
+			isa = PBXGroup;
+			children = (
+				472D5A24E0159EA666458A07,
+				0FF0F87525156FCAD7D44340,
+				E0C0C44C1A482620976CEF7C,
+				E78C239D45B5AEF79BFD9CFB,
+				7DC23CCA3ED361D74F76A6B6,
+			);
+			path = FloatJotAppTests;
+			sourceTree = "<group>";
+		};
+		9139E26E6F4A033E55C63787 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				95F21F7166ACB29E6E7A9517 /* Packages/NoteCore */,
+			);
+			sourceTree = "<group>";
+		};
+		5ADE8A4128725EB9150C196B /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A802F398D810872E35B7CFFD /* FloatJot.app */,
+				381FD22967FE9B217DF19A37 /* FloatJotAppTests.xctest */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4463214C206F029C3B6CF93B /* FloatJot */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B5CB73E473562139D609B498 /* Build configuration list for PBXNativeTarget "FloatJot" */;
+			buildPhases = (
+				19DEBD7C556826355AD3BAB0 /* Sources */,
+				0E11BAECE2F0F99D25855549 /* Frameworks */,
+				A1C095E80DD6ECE2EEB4778A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FloatJot;
+			packageProductDependencies = (
+				84E32A6DD2360A7CBD3948B1 /* NoteCore */,
+				5BF0249F17B7B3ECDA5B7F56 /* KeyboardShortcuts */,
+			);
+			productName = FloatJot;
+			productReference = A802F398D810872E35B7CFFD /* FloatJot.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A564764398D825A0005ED25C /* FloatJotAppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5545374E23E0B03D374B0D0A /* Build configuration list for PBXNativeTarget "FloatJotAppTests" */;
+			buildPhases = (
+				FDDB47C4B78DE07F4C0F46FC /* Sources */,
+				C019D5F2AAB02EE11420CC02 /* Frameworks */,
+				48575A6D736C310C4574F0D8 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B62D3A2D5D04F0D610B0EDB9 /* PBXTargetDependency */,
+			);
+			name = FloatJotAppTests;
+			productName = FloatJotAppTests;
+			productReference = 381FD22967FE9B217DF19A37 /* FloatJotAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		30608FDD172898CF4B1797B4 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = DB7145DD3603231110CB2F09 /* Build configuration list for PBXProject "FloatJot" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = zh_CN;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				zh_CN,
+				en,
+				Base,
+			);
+			mainGroup = 3C9D7F1ECE6B1C2C05B9A223;
+			packageReferences = (
+				AE86FBD4818B763D8BC79BE3 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */,
+			);
+			productRefGroup = 5ADE8A4128725EB9150C196B /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				4463214C206F029C3B6CF93B /* FloatJot */,
+				A564764398D825A0005ED25C /* FloatJotAppTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A1C095E80DD6ECE2EEB4778A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		48575A6D736C310C4574F0D8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		19DEBD7C556826355AD3BAB0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA38617F827DFDEF8295EEB4 /* AXBrowserContextReader.swift in Sources */,
+				1216F4975E71D0F55DB272C1 /* BrowserTabReader.swift in Sources */,
+				AD67DED9056BF908C2659331 /* ContextCaptureProtocols.swift in Sources */,
+				90DDA2344A40C72476B86D47 /* ContextCaptureService.swift in Sources */,
+				1EA7872F31109B0D84C98661 /* PermissionChecker.swift in Sources */,
+				5E6DDBB2534CB0FB26A783A2 /* SelectionCapturer.swift in Sources */,
+				5832F9F702BFF19AC6E36FE7 /* FloatJotApp.swift in Sources */,
+				68C9DE3B9FB8F71C75FD58EA /* NativeTextView.swift in Sources */,
+				7F0406C07D35C7CF4401F96B /* QuickNotePanelView.swift in Sources */,
+				478E5E3069C6D8175BFDA954 /* QuickNoteViewModel.swift in Sources */,
+				66DB80039C55F5A4A49C8CD7 /* SettingsView.swift in Sources */,
+				32A79E5F37B37DCD0C978F10 /* StationeryTheme.swift in Sources */,
+				1FBF66282F9A343E33AE0694 /* EdgeHandleController.swift in Sources */,
+				B0EB6A810205E97C99CA1ADF /* EdgeHandleWindow.swift in Sources */,
+				02C56DC05780617EA4E068B4 /* FloatingPanel.swift in Sources */,
+				A4F1E5A646FF32F1891F4372 /* FloatingPanelController.swift in Sources */,
+				51ED194B53A60929A4C2D7E8 /* GlobalHotkeyManager.swift in Sources */,
+				2B7162DD4B90001C7B41E036 /* MenuBarController.swift in Sources */,
+				E20D65A0880BD5E6BB7E1987 /* SystemClipboardAdapter.swift in Sources */,
+				EF1628C05BD7273D141A4161 /* UserDefaultsPreferencesStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FDDB47C4B78DE07F4C0F46FC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3156F91BDB39B782CBE1F534 /* ContextCaptureTests.swift in Sources */,
+				3EE93D8C1969FE04889656E6 /* EdgeHandleTests.swift in Sources */,
+				4907F56855F22FD967819B85 /* FloatingShellTests.swift in Sources */,
+				17AACA34A35EE872D2C5C859 /* QuickNoteViewModelTests.swift in Sources */,
+				43B184778256454213C0C517 /* SettingsIntegrationTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B62D3A2D5D04F0D610B0EDB9 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4463214C206F029C3B6CF93B /* FloatJot */;
+			targetProxy = 68FA37917432A0A1D9E0A8D1 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		DA925284BA893A0B7CD58824 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		DE0782D262A66EE774C897C3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		7371A6B6FA3DC61535FF98BB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = FloatJotApp/FloatJot.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = Y5T82YNDZT;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = FloatJotApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vincentfeng.FloatJot;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Debug;
+		};
+		5D7977E946686638EB4B0BD7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = FloatJotApp/FloatJot.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = Y5T82YNDZT;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = FloatJotApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vincentfeng.FloatJot;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Release;
+		};
+		FB1B9A5A7F68CFFF60C1F15F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = Y5T82YNDZT;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vincentfeng.FloatJotAppTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FloatJot.app/Contents/MacOS/FloatJot";
+			};
+			name = Debug;
+		};
+		F64A9A6423A015A33485BAFD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = Y5T82YNDZT;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vincentfeng.FloatJotAppTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FloatJot.app/Contents/MacOS/FloatJot";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		DB7145DD3603231110CB2F09 /* Build configuration list for PBXProject "FloatJot" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DA925284BA893A0B7CD58824 /* Debug */,
+				DE0782D262A66EE774C897C3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B5CB73E473562139D609B498 /* Build configuration list for PBXNativeTarget "FloatJot" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7371A6B6FA3DC61535FF98BB /* Debug */,
+				5D7977E946686638EB4B0BD7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5545374E23E0B03D374B0D0A /* Build configuration list for PBXNativeTarget "FloatJotAppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FB1B9A5A7F68CFFF60C1F15F /* Debug */,
+				F64A9A6423A015A33485BAFD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		AE86FBD4818B763D8BC79BE3 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sindresorhus/KeyboardShortcuts.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.4.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		84E32A6DD2360A7CBD3948B1 /* NoteCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NoteCore;
+		};
+		5BF0249F17B7B3ECDA5B7F56 /* KeyboardShortcuts */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AE86FBD4818B763D8BC79BE3 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */;
+			productName = KeyboardShortcuts;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 30608FDD172898CF4B1797B4 /* Project object */;
+}

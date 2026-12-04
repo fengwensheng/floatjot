@@ -1,0 +1,169 @@
+import AppKit
+import KeyboardShortcuts
+import NoteCore
+import SwiftUI
+
+/// 偏好设置页：归档目录、全局快捷键、边缘把手、AI 提示词模板与系统权限引导。
+public struct SettingsView: View {
+    private let preferencesStore: PreferencesStoring
+    private let contextCapturer: ContextCapturing
+
+    @State private var notesDirectoryPath: String
+    @State private var edgeHandleEnabled: Bool
+    @State private var edgeHandleSide: EdgeSide
+    @State private var promptTemplate: String
+    @State private var permissionSnapshot: PermissionSnapshot
+
+    public init(
+        preferencesStore: PreferencesStoring,
+        contextCapturer: ContextCapturing
+    ) {
+        self.preferencesStore = preferencesStore
+        self.contextCapturer = contextCapturer
+        let current = preferencesStore.current
+        _notesDirectoryPath = State(initialValue: current.notesDirectoryPath)
+        _edgeHandleEnabled = State(initialValue: current.edgeHandleEnabled)
+        _edgeHandleSide = State(initialValue: current.edgeHandleSide)
+        _promptTemplate = State(initialValue: current.promptTemplate)
+        _permissionSnapshot = State(initialValue: contextCapturer.checkPermissions())
+    }
+
+    public var body: some View {
+        Form {
+            Section("笔记归档目录") {
+                HStack(spacing: 8) {
+                    Text(notesDirectoryPath)
+                        .font(.system(size: 12, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Button("选择文件夹…") {
+                        chooseNotesDirectory()
+                    }
+
+                    Button("在访达中打开") {
+                        let url = URL(fileURLWithPath: notesDirectoryPath, isDirectory: true)
+                        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+            }
+
+            Section("全局快捷键") {
+                HStack {
+                    Text("唤出 / 隐藏浮窗")
+                    Spacer()
+                    KeyboardShortcuts.Recorder(for: .toggleFloatJot)
+                }
+                HStack {
+                    Text("一键摘录选中文本")
+                    Spacer()
+                    KeyboardShortcuts.Recorder(for: .quickExcerpt)
+                }
+            }
+
+            Section("屏幕边缘隐形把手") {
+                Toggle("启用屏幕边缘隐形把手（悬停 180ms 微显，点击唤出）", isOn: $edgeHandleEnabled)
+                    .onChange(of: edgeHandleEnabled) { _, newValue in
+                        preferencesStore.update { $0.edgeHandleEnabled = newValue }
+                    }
+
+                Picker("停靠位置", selection: $edgeHandleSide) {
+                    ForEach(EdgeSide.allCases, id: \.self) { side in
+                        Text(side.displayName).tag(side)
+                    }
+                }
+                .disabled(!edgeHandleEnabled)
+                .onChange(of: edgeHandleSide) { _, newValue in
+                    preferencesStore.update { $0.edgeHandleSide = newValue }
+                }
+            }
+
+            Section("AI 提示词模板") {
+                Text("可用占位符：{{book}}（书名）、{{author}}（作者）、{{source_url}}（链接）、{{notes}}（速记正文）")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                TextEditor(text: $promptTemplate)
+                    .font(.system(size: 12, design: .monospaced))
+                    .frame(minHeight: 110)
+                    .onChange(of: promptTemplate) { _, newValue in
+                        preferencesStore.update { $0.promptTemplate = newValue }
+                    }
+
+                HStack {
+                    Spacer()
+                    Button("恢复默认模板") {
+                        promptTemplate = PromptAssembler.defaultTemplate
+                        preferencesStore.update { $0.promptTemplate = PromptAssembler.defaultTemplate }
+                    }
+                }
+            }
+
+            Section("系统权限状态") {
+                HStack {
+                    Label(
+                        permissionSnapshot.accessibilityGranted ? "辅助功能：已授权" : "辅助功能：未授权（一键摘录需此权限）",
+                        systemImage: permissionSnapshot.accessibilityGranted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                    )
+                    .foregroundStyle(permissionSnapshot.accessibilityGranted ? .green : .orange)
+                    Spacer()
+                    Button("打开辅助功能设置") {
+                        contextCapturer.openSystemPermissionSettings(.accessibility)
+                    }
+                }
+
+                HStack {
+                    let deniedCount = permissionSnapshot.automationDeniedBrowsers.count
+                    Label(
+                        deniedCount == 0
+                            ? "自动化（读取浏览器标签页）：正常 / 按需首次弹窗授权"
+                            : "自动化：有 \(deniedCount) 个浏览器被拒绝",
+                        systemImage: deniedCount == 0 ? "info.circle" : "exclamationmark.triangle.fill"
+                    )
+                    Spacer()
+                    Button("打开自动化设置") {
+                        contextCapturer.openSystemPermissionSettings(.automation(browserBundleID: "com.apple.Safari"))
+                    }
+                    Button("刷新状态") {
+                        permissionSnapshot = contextCapturer.checkPermissions()
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 560, height: 540)
+        .onAppear {
+            permissionSnapshot = contextCapturer.checkPermissions()
+        }
+        .task(id: permissionSnapshot.accessibilityGranted) {
+            guard !permissionSnapshot.accessibilityGranted else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { break }
+                let latest = contextCapturer.checkPermissions()
+                permissionSnapshot = latest
+                if latest.accessibilityGranted {
+                    break
+                }
+            }
+        }
+    }
+
+    private func chooseNotesDirectory() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: notesDirectoryPath, isDirectory: true)
+        panel.prompt = "选择归档目录"
+
+        if panel.runModal() == .OK, let url = panel.url {
+            notesDirectoryPath = url.path
+            preferencesStore.update { $0.notesDirectoryPath = url.path }
+        }
+    }
+}

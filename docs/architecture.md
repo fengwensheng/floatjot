@@ -1,0 +1,45 @@
+# 全局架构地图
+
+<!--
+项目级全局骨架（很少改，改动前须先写 docs/decisions/ ADR）。
+这里只写全局模块地图、技术栈与统一开发架构规范；单个模块的详细设计放进 docs/specs/NNN-<slug>/design.md。
+单模块小项目用不到时，可直接删掉本文件并从 docs/README.md 移除。
+-->
+
+## 技术栈与运行形态
+- **核心语言 / 框架**：Swift 6，最低部署目标 **macOS 14.0+**（当前开发环境 macOS 27.2 / Xcode 27.2 / Swift 6.4）；界面层采用 **SwiftUI**，窗口与系统集成采用 **AppKit**（`NSPanel`、`NSStatusItem`、`NSTextView` 桥接）。
+- **工程组织形态**：Xcode App 工程（系统壳层 + SwiftUI 界面）+ 本地 Swift Package 拆出纯领域内核 `NoteCore`（零 UI/AppKit 依赖，支持终端 `swift test` 快速单测，见 [decisions/005](decisions/005-非沙盒独立分发与本地SwiftPackage拆出NoteCore.md)）。
+- **运行与分发形态**：菜单栏常驻工具（`LSUIElement = YES`，不占程序坞 Dock 图标）；**非沙盒（Non-Sandboxed）独立分发**（自用 / GitHub Release / 公证 DMG），通过系统「辅助功能（Accessibility）」与「自动化（Automation）」授权完成跨应用上下文采集与摘录。
+- **数据存储边界**：
+  - **正式读书笔记**：标准纯 Markdown（`.md`），按书归档写入用户配置的本地 / iCloud 笔记目录（路径可配置，不硬编码）。
+  - **草稿与应用状态**：偏好设置、浮窗位置及未来 v1.5 未发送的 Prompt 白板草稿，存放在 macOS 本机应用数据目录（`UserDefaults` / `Application Support/FloatJot/`），不污染用户的 Markdown 笔记库。
+
+## 模块划分与职责
+
+| 模块 | 所属层 | 核心职责（单一职责） | 明确不做什么 |
+|---|---|---|---|
+| `FloatingShell` | macOS 系统壳层（AppKit） | 管理全屏浮窗 `NSPanel` 显隐与层级（`canJoinAllSpaces` + `fullScreenAuxiliary` + `nonactivatingPanel`）、边缘把手、全局快捷键注册、菜单栏常驻入口（`NSStatusItem`） | 不解析 Markdown、不直接读写笔记文件、不承载业务状态 |
+| `ContextCapture` | macOS 系统服务层（AppKit / AppleScript / AX） | 采集当前前台阅读上下文（浏览器标签页书名/章节/URL、未来 v1.5 通过 `AXUIElement` 读取 Typora 文档路径）与一键摘录选中文本，对外输出统一只读上下文模型；封装系统权限状态检测 | 不拼装 Markdown 或提示词、不直接操作 UI 或磁盘笔记 |
+| `NoteCore` | 纯核心领域与存储内核（本地 Swift Package） | Markdown 笔记模型（Frontmatter 元数据、`status: organized` 标记、引用块与想法块）、按书归档读写（含原子写入/文件协调）、Prompt 模板渲染与复制文本组装（及未来 v1.5 `@文件#章节` 引用解析与展开） | 严禁引入 `AppKit` / `SwiftUI` / 剪贴板 / 全局快捷键等界面或系统采集依赖 |
+| `FloatUI` | 界面呈现层（SwiftUI + `NSTextView` 桥接） | 浮窗主视图（速记编辑、元数据条、一键复制；未来 v1.5 速记与 Prompt 白板标签切换）、偏好设置页、权限引导提示与轻量 ViewModel 编排 | 不直接调 AppleScript / `AXUIElement` / `CGEvent`，不手写底层文件格式拼装 |
+
+## 模块间协作与全局契约
+- **单向依赖，严禁循环依赖**：
+  `FloatingShell`（触发呼出与快捷键事件）→ `FloatUI`（界面与 ViewModel 状态编排）→ `ContextCapture`（通过协议拉取上下文/摘录）& `NoteCore`（领域模型、Markdown 归档与 Prompt 拼装）。
+- **协议解耦与可测性**：`FloatUI` 仅依赖 `ContextCapture` 与 `NoteCore` 暴露的 Swift 协议（`protocol`），可在无真实浏览器或辅助功能权限的环境下注入 Mock 覆盖测试。
+- **剪贴板写入边界**：系统剪贴板写入（`NSPasteboard`）由系统侧薄封装执行，`NoteCore` 仅产出纯字符串结果。
+- **未来跨端复用边界**：`FloatingShell` + `ContextCapture` 构成独立的 macOS 系统能力层；未来若需支持 Windows 而改用 Flutter，该系统层可直接迁入 `macos/Runner/` 复用，Markdown 归档协议与 Prompt 模板规范保持一致。
+
+## 模块内开发架构规范
+- **轻量 MVVM + 单向数据流**：SwiftUI 视图拆分为容器视图（浮窗容器 / 设置页）与纯展示子组件（无副作用）；界面状态集中在原生 `@Observable` ViewModel 中，副作用下沉至 `ContextCapture` / `NoteCore` 服务层；不引入重型第三方状态框架。
+- **中文输入法（IME）稳定性约束**：浮窗正文编辑区优先通过 `NSViewRepresentable` 桥接 AppKit 原生 `NSTextView`，确保 `nonactivatingPanel` 模式下中文候选框定位、拼音组合态与基础编辑快捷键（`Cmd+C/V/A/Z`）可靠。
+
+## 关键架构决策（ADR）
+- 详见 [docs/decisions/](decisions/README.md)，当前已采纳核心决策：
+  - [001 卖点是「AI 能直接读懂的读书笔记」，Markdown 只是载体](decisions/001-卖点是AI能直接读懂的读书笔记.md)
+  - [002 「接口」是统一的文件格式 + skill，剪贴板只是触发方式](decisions/002-接口是统一的文件格式加skill.md)
+  - [003 用 Swift 原生，不用 Electron 或网页](decisions/003-用Swift原生不用Electron或网页.md)
+  - [004 产品定位：阅读时为 AI 准备上下文](decisions/004-产品定位阅读时为AI准备上下文.md)
+  - [005 非沙盒独立分发与本地 Swift Package 拆出 NoteCore](decisions/005-非沙盒独立分发与本地SwiftPackage拆出NoteCore.md)
+  - [006 v1 局部选型：单书 Markdown 条目协议与快捷键及摘录策略](decisions/006-v1局部选型-单书Markdown条目协议与快捷键及摘录策略.md)
+  - [007 项目更名为 FloatJot（浮窗小记）](decisions/007-项目更名为FloatJot浮窗小记.md)

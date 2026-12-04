@@ -1,0 +1,35 @@
+# macOS
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# Xcode & SwiftPM Build Artifacts
+.build-xcode/
+.build/
+**/.build/
+DerivedData/
+build/
+*.xcresult
+*.xcarchive
+*.ipa
+*.dSYM
+*.dSYM.zip
+
+# Xcode User State
+xcuserdata/
+*.xcuserdata/
+*.xcuserstate
+*.moved-aside
+**/.swiftpm/xcode/package.xcworkspace/xcuserdata/
+**/.swiftpm/xcode/xcshareddata/xcdebugger/
+
+# Local Tooling & Symlinks
+.agents/
+.specflow/
+
+# Editors & Temporary Files
+*.swp
+*~
+.vscode/
+.idea/
