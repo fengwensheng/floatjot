@@ -75,11 +75,18 @@ public final class KeyRoutingTextView: NSTextView {
 /// 桥接 AppKit NSTextView 到 SwiftUI，确保中文输入法候选框与基础编辑快捷键稳定。
 public struct NativeTextView: NSViewRepresentable {
     @Binding public var text: String
+    public var selectedRange: Binding<NSRange>?
     public var focusToken: Int
     public var placeholder: String
 
-    public init(text: Binding<String>, focusToken: Int, placeholder: String = "写下此刻的想法…") {
+    public init(
+        text: Binding<String>,
+        selectedRange: Binding<NSRange>? = nil,
+        focusToken: Int,
+        placeholder: String = "写下此刻的想法…"
+    ) {
         self._text = text
+        self.selectedRange = selectedRange
         self.focusToken = focusToken
         self.placeholder = placeholder
     }
@@ -129,6 +136,10 @@ public struct NativeTextView: NSViewRepresentable {
         // 保护中文输入法拼音组合态不被外部状态刷新打断
         if !textView.hasMarkedText() && textView.string != text {
             textView.string = text
+            if let desired = selectedRange?.wrappedValue {
+                let clamped = Self.clamp(desired, to: text)
+                textView.setSelectedRange(clamped)
+            }
             textView.needsDisplay = true
         }
 
@@ -137,10 +148,21 @@ public struct NativeTextView: NSViewRepresentable {
             DispatchQueue.main.async {
                 guard let window = textView.window else { return }
                 window.makeFirstResponder(textView)
-                let end = (textView.string as NSString).length
-                textView.setSelectedRange(NSRange(location: end, length: 0))
+                if let desired = selectedRange?.wrappedValue {
+                    textView.setSelectedRange(Self.clamp(desired, to: textView.string))
+                } else {
+                    let end = (textView.string as NSString).length
+                    textView.setSelectedRange(NSRange(location: end, length: 0))
+                }
             }
         }
+    }
+
+    private static func clamp(_ range: NSRange, to text: String) -> NSRange {
+        let maxLen = (text as NSString).length
+        let loc = max(0, min(range.location, maxLen))
+        let len = max(0, min(range.length, maxLen - loc))
+        return NSRange(location: loc, length: len)
     }
 
     @MainActor
@@ -157,8 +179,18 @@ public struct NativeTextView: NSViewRepresentable {
             guard let textView = notification.object as? NSTextView else { return }
             if !textView.hasMarkedText() {
                 parent.text = textView.string
+                parent.selectedRange?.wrappedValue = textView.selectedRange()
             }
             textView.needsDisplay = true
+        }
+
+        public func textViewDidChangeSelection(_ notification: Notification) {
+            guard let textView = notification.object as? NSTextView else { return }
+            guard !textView.hasMarkedText() else { return }
+            let range = textView.selectedRange()
+            if parent.selectedRange?.wrappedValue != range {
+                parent.selectedRange?.wrappedValue = range
+            }
         }
     }
 }

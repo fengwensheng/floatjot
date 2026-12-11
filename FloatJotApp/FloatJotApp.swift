@@ -17,9 +17,12 @@ struct FloatJotApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var preferencesStore: UserDefaultsPreferencesStore!
     private var contextCaptureService: ContextCaptureService!
+    private var typoraContextCapturer: TyporaContextCapturer!
     private var noteRepository: BookNoteRepository!
+    private var promptBoardDraftStore: FilePromptBoardDraftStore!
     private var clipboardAdapter: SystemClipboardAdapter!
     private var viewModel: QuickNoteViewModel!
+    private var promptBoardViewModel: PromptBoardViewModel!
 
     private var panelController: FloatingPanelController!
     private var edgeHandleController: EdgeHandleController!
@@ -32,7 +35,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         preferencesStore = UserDefaultsPreferencesStore()
         contextCaptureService = ContextCaptureService()
+        typoraContextCapturer = TyporaContextCapturer()
         noteRepository = BookNoteRepository()
+        promptBoardDraftStore = FilePromptBoardDraftStore()
         clipboardAdapter = SystemClipboardAdapter()
 
         viewModel = QuickNoteViewModel(
@@ -43,8 +48,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferencesStore: preferencesStore
         )
 
+        promptBoardViewModel = PromptBoardViewModel(
+            markdownContextProvider: typoraContextCapturer,
+            draftStore: promptBoardDraftStore,
+            clipboard: clipboardAdapter,
+            preferencesStore: preferencesStore,
+            contextCapturer: contextCaptureService
+        )
+
         let rootView = QuickNotePanelView(
             viewModel: viewModel,
+            promptBoardViewModel: promptBoardViewModel,
             onOpenSettings: { [weak self] in
                 self?.openSettings()
             },
@@ -59,10 +73,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         panelController.onPanelDidShow = { [weak self] in
             self?.viewModel.setPanelVisible(true)
+            self?.promptBoardViewModel.refreshPermissions()
         }
         panelController.onPanelWillHide = { [weak self] in
             self?.viewModel.setPanelVisible(false)
             self?.viewModel.flushPendingSave()
+            self?.promptBoardViewModel.flushPendingSave()
+        }
+        promptBoardViewModel.onRestorePanelFocus = { [weak self] in
+            self?.panelController.showAndFocus()
         }
 
         NotificationCenter.default.addObserver(
@@ -72,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             Task { @MainActor in
                 self?.viewModel.refreshPermissions()
+                self?.promptBoardViewModel.refreshPermissions()
             }
         }
 
@@ -82,6 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             Task { @MainActor in
                 self?.viewModel.refreshPermissions()
+                self?.promptBoardViewModel.refreshPermissions()
+                self?.promptBoardViewModel.flushPendingSave()
             }
         }
 
@@ -90,7 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onTriggerPanel: { [weak self] in
                 guard let self else { return }
                 Task { @MainActor in
-                    await self.viewModel.handleTogglePanel(panelController: self.panelController)
+                    await self.handleTogglePanelForActiveTab()
                 }
             }
         )
@@ -100,13 +122,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onTogglePanel: { [weak self] in
                 guard let self else { return }
                 Task { @MainActor in
-                    await self.viewModel.handleTogglePanel(panelController: self.panelController)
+                    await self.handleTogglePanelForActiveTab()
                 }
             },
             onQuickExcerpt: { [weak self] in
                 guard let self else { return }
                 Task { @MainActor in
-                    await self.viewModel.handleQuickExcerpt(panelController: self.panelController)
+                    await self.handleExcerptOrInsertReference()
                 }
             }
         )
@@ -115,7 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onTogglePanel: { [weak self] in
                 guard let self else { return }
                 Task { @MainActor in
-                    await self.viewModel.handleTogglePanel(panelController: self.panelController)
+                    await self.handleTogglePanelForActiveTab()
                 }
             },
             onOpenSettings: { [weak self] in
@@ -129,13 +151,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         viewModel?.flushPendingSave()
+        promptBoardViewModel?.flushPendingSave()
+    }
+
+    private func handleTogglePanelForActiveTab() async {
+        if promptBoardViewModel.activeTab == .promptBoard {
+            if panelController.isVisible {
+                promptBoardViewModel.flushPendingSave()
+                panelController.hide()
+            } else {
+                panelController.showAndFocus()
+                promptBoardViewModel.refreshPermissions()
+                promptBoardViewModel.focusToken += 1
+            }
+            return
+        }
+        await viewModel.handleTogglePanel(panelController: panelController)
+    }
+
+    private func handleExcerptOrInsertReference() async {
+        if promptBoardViewModel.activeTab == .promptBoard {
+            await promptBoardViewModel.handleHotkeyInsertReference(panelController: panelController)
+        } else {
+            await viewModel.handleQuickExcerpt(panelController: panelController)
+        }
     }
 
     private func openSettings() {
         if settingsWindow == nil {
             let settingsView = SettingsView(
                 preferencesStore: preferencesStore,
-                contextCapturer: contextCaptureService
+                contextCapturer: contextCaptureService,
+                promptBoardViewModel: promptBoardViewModel,
+                draftStore: promptBoardDraftStore
             )
             let hosting = NSHostingController(rootView: settingsView)
             let window = NSWindow(contentViewController: hosting)

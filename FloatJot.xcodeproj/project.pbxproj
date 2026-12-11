@@ -15,8 +15,11 @@
 		90DDA2344A40C72476B86D47 /* ContextCaptureService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB50EE4FB1EBBF7DB76DD3FA /* ContextCaptureService.swift */; };
 		1EA7872F31109B0D84C98661 /* PermissionChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8B9894A436B62F3C8AF7E28 /* PermissionChecker.swift */; };
 		5E6DDBB2534CB0FB26A783A2 /* SelectionCapturer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1392EF3AF37695BE8C4A17FE /* SelectionCapturer.swift */; };
+		B00200010000000000000001 /* TyporaContextCapturer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00200010000000000000001 /* TyporaContextCapturer.swift */; };
 		5832F9F702BFF19AC6E36FE7 /* FloatJotApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 576E578974FCAEE311A84EC1 /* FloatJotApp.swift */; };
 		68C9DE3B9FB8F71C75FD58EA /* NativeTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 645AB6C4EADECE547185B948 /* NativeTextView.swift */; };
+		B00200030000000000000003 /* PromptBoardPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00200030000000000000003 /* PromptBoardPanelView.swift */; };
+		B00200020000000000000002 /* PromptBoardViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00200020000000000000002 /* PromptBoardViewModel.swift */; };
 		7F0406C07D35C7CF4401F96B /* QuickNotePanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4C35E7CC6DC6608738B5FD9 /* QuickNotePanelView.swift */; };
 		478E5E3069C6D8175BFDA954 /* QuickNoteViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A342E7B1143F80BE6E5CF455 /* QuickNoteViewModel.swift */; };
 		66DB80039C55F5A4A49C8CD7 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1831FA98DA9E2D8AB6174F /* SettingsView.swift */; };
@@ -34,6 +37,7 @@
 		4907F56855F22FD967819B85 /* FloatingShellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C0C44C1A482620976CEF7C /* FloatingShellTests.swift */; };
 		17AACA34A35EE872D2C5C859 /* QuickNoteViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E78C239D45B5AEF79BFD9CFB /* QuickNoteViewModelTests.swift */; };
 		43B184778256454213C0C517 /* SettingsIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DC23CCA3ED361D74F76A6B6 /* SettingsIntegrationTests.swift */; };
+		B00200040000000000000004 /* PromptBoardIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00200040000000000000004 /* PromptBoardIntegrationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -58,8 +62,11 @@
 		AB50EE4FB1EBBF7DB76DD3FA /* ContextCaptureService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ContextCapture/ContextCaptureService.swift"; sourceTree = "<group>"; };
 		B8B9894A436B62F3C8AF7E28 /* PermissionChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ContextCapture/PermissionChecker.swift"; sourceTree = "<group>"; };
 		1392EF3AF37695BE8C4A17FE /* SelectionCapturer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ContextCapture/SelectionCapturer.swift"; sourceTree = "<group>"; };
+		F00200010000000000000001 /* TyporaContextCapturer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ContextCapture/TyporaContextCapturer.swift"; sourceTree = "<group>"; };
 		576E578974FCAEE311A84EC1 /* FloatJotApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatJotApp.swift"; sourceTree = "<group>"; };
 		645AB6C4EADECE547185B948 /* NativeTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatUI/NativeTextView.swift"; sourceTree = "<group>"; };
+		F00200030000000000000003 /* PromptBoardPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatUI/PromptBoardPanelView.swift"; sourceTree = "<group>"; };
+		F00200020000000000000002 /* PromptBoardViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatUI/PromptBoardViewModel.swift"; sourceTree = "<group>"; };
 		E4C35E7CC6DC6608738B5FD9 /* QuickNotePanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatUI/QuickNotePanelView.swift"; sourceTree = "<group>"; };
 		A342E7B1143F80BE6E5CF455 /* QuickNoteViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatUI/QuickNoteViewModel.swift"; sourceTree = "<group>"; };
 		7A1831FA98DA9E2D8AB6174F /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatUI/SettingsView.swift"; sourceTree = "<group>"; };
@@ -77,6 +84,7 @@
 		E0C0C44C1A482620976CEF7C /* FloatingShellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatingShellTests.swift"; sourceTree = "<group>"; };
 		E78C239D45B5AEF79BFD9CFB /* QuickNoteViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "QuickNoteViewModelTests.swift"; sourceTree = "<group>"; };
 		7DC23CCA3ED361D74F76A6B6 /* SettingsIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsIntegrationTests.swift"; sourceTree = "<group>"; };
+		F00200040000000000000004 /* PromptBoardIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PromptBoardIntegrationTests.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -120,8 +128,11 @@
 				AB50EE4FB1EBBF7DB76DD3FA,
 				B8B9894A436B62F3C8AF7E28,
 				1392EF3AF37695BE8C4A17FE,
+				F00200010000000000000001,
 				576E578974FCAEE311A84EC1,
 				645AB6C4EADECE547185B948,
+				F00200030000000000000003,
+				F00200020000000000000002,
 				E4C35E7CC6DC6608738B5FD9,
 				A342E7B1143F80BE6E5CF455,
 				7A1831FA98DA9E2D8AB6174F,
@@ -146,6 +157,7 @@
 				E0C0C44C1A482620976CEF7C,
 				E78C239D45B5AEF79BFD9CFB,
 				7DC23CCA3ED361D74F76A6B6,
+				F00200040000000000000004,
 			);
 			path = FloatJotAppTests;
 			sourceTree = "<group>";
@@ -268,8 +280,11 @@
 				90DDA2344A40C72476B86D47 /* ContextCaptureService.swift in Sources */,
 				1EA7872F31109B0D84C98661 /* PermissionChecker.swift in Sources */,
 				5E6DDBB2534CB0FB26A783A2 /* SelectionCapturer.swift in Sources */,
+				B00200010000000000000001 /* TyporaContextCapturer.swift in Sources */,
 				5832F9F702BFF19AC6E36FE7 /* FloatJotApp.swift in Sources */,
 				68C9DE3B9FB8F71C75FD58EA /* NativeTextView.swift in Sources */,
+				B00200030000000000000003 /* PromptBoardPanelView.swift in Sources */,
+				B00200020000000000000002 /* PromptBoardViewModel.swift in Sources */,
 				7F0406C07D35C7CF4401F96B /* QuickNotePanelView.swift in Sources */,
 				478E5E3069C6D8175BFDA954 /* QuickNoteViewModel.swift in Sources */,
 				66DB80039C55F5A4A49C8CD7 /* SettingsView.swift in Sources */,
@@ -294,6 +309,7 @@
 				4907F56855F22FD967819B85 /* FloatingShellTests.swift in Sources */,
 				17AACA34A35EE872D2C5C859 /* QuickNoteViewModelTests.swift in Sources */,
 				43B184778256454213C0C517 /* SettingsIntegrationTests.swift in Sources */,
+				B00200040000000000000004 /* PromptBoardIntegrationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

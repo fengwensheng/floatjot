@@ -1,23 +1,127 @@
 import NoteCore
 import SwiftUI
 
-/// 浮窗主视图：纸张文房风格，结构化条目编辑 + 未整理条目切换 + 一键复制给 AI。
+/// 浮窗主视图：纸张文房风格，支持「速记 / Prompt 白板」双标签无感切换。
 public struct QuickNotePanelView: View {
     @Bindable private var viewModel: QuickNoteViewModel
+    private let promptBoardViewModel: PromptBoardViewModel?
     private let onOpenSettings: () -> Void
     private let onClosePanel: () -> Void
 
     public init(
         viewModel: QuickNoteViewModel,
+        promptBoardViewModel: PromptBoardViewModel? = nil,
         onOpenSettings: @escaping () -> Void,
         onClosePanel: @escaping () -> Void
     ) {
         self.viewModel = viewModel
+        self.promptBoardViewModel = promptBoardViewModel
         self.onOpenSettings = onOpenSettings
         self.onClosePanel = onClosePanel
     }
 
+    private var activeTab: PanelTab {
+        promptBoardViewModel?.activeTab ?? .quickNote
+    }
+
     public var body: some View {
+        VStack(spacing: 0) {
+            if let promptBoardVM = promptBoardViewModel {
+                tabHeaderBar(promptBoardVM: promptBoardVM)
+                Divider().overlay(StationeryTheme.hairlineBorder)
+            }
+
+            if activeTab == .promptBoard, let promptBoardVM = promptBoardViewModel {
+                PromptBoardPanelView(viewModel: promptBoardVM)
+            } else {
+                quickNoteContent
+            }
+        }
+        .background(StationeryTheme.paperBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(StationeryTheme.hairlineBorder, lineWidth: 1)
+        )
+    }
+
+    private func tabHeaderBar(promptBoardVM: PromptBoardViewModel) -> some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 4) {
+                ForEach(PanelTab.allCases, id: \.self) { tab in
+                    let isSelected = promptBoardVM.activeTab == tab
+                    Button {
+                        if tab == .promptBoard {
+                            viewModel.flushPendingSave()
+                        }
+                        promptBoardVM.selectTab(tab)
+                        if tab == .quickNote {
+                            viewModel.focusToken += 1
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: tab == .quickNote ? "book.closed" : "text.quote")
+                                .font(.system(size: 11))
+                            Text(tab.displayName)
+                                .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(
+                            isSelected
+                                ? StationeryTheme.bookmarkAccent.opacity(0.14)
+                                : Color.clear
+                        )
+                        .foregroundStyle(
+                            isSelected
+                                ? StationeryTheme.bookmarkAccent
+                                : StationeryTheme.inkSecondary
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            if activeTab == .quickNote {
+                Button {
+                    viewModel.startNewEntry()
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(StationeryTheme.inkSecondary)
+                .help("新建一条速记")
+            }
+
+            Button {
+                onOpenSettings()
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 12))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(StationeryTheme.inkSecondary)
+            .help("偏好设置")
+
+            Button {
+                onClosePanel()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(StationeryTheme.inkSecondary)
+            .help("收起浮窗 (Esc)")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+
+    private var quickNoteContent: some View {
         VStack(spacing: 0) {
             headerBar
             Divider().overlay(StationeryTheme.hairlineBorder)
@@ -47,12 +151,6 @@ public struct QuickNotePanelView: View {
             Divider().overlay(StationeryTheme.hairlineBorder)
             footerBar
         }
-        .background(StationeryTheme.paperBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(StationeryTheme.hairlineBorder, lineWidth: 1)
-        )
     }
 
     private var headerBar: some View {
@@ -89,38 +187,40 @@ public struct QuickNotePanelView: View {
 
             Spacer(minLength: 4)
 
-            Button {
-                viewModel.startNewEntry()
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 12, weight: .medium))
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(StationeryTheme.inkSecondary)
-            .help("新建一条速记")
+            if promptBoardViewModel == nil {
+                Button {
+                    viewModel.startNewEntry()
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(StationeryTheme.inkSecondary)
+                .help("新建一条速记")
 
-            Button {
-                onOpenSettings()
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 12))
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(StationeryTheme.inkSecondary)
-            .help("偏好设置")
+                Button {
+                    onOpenSettings()
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 12))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(StationeryTheme.inkSecondary)
+                .help("偏好设置")
 
-            Button {
-                onClosePanel()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .medium))
+                Button {
+                    onClosePanel()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(StationeryTheme.inkSecondary)
+                .help("收起浮窗 (Esc)")
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(StationeryTheme.inkSecondary)
-            .help("收起浮窗 (Esc)")
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
     }
 
     private func bannerBar(

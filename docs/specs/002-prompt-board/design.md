@@ -1,6 +1,6 @@
 # [002-prompt-board] 模块架构设计（Design）
 
-- 状态：已确认
+- 状态：已冻结（2026-12-11）
 - 上游需求：见 [proposal.md](./proposal.md)
 - 全局架构约束：见 [docs/architecture.md](../../architecture.md)
 

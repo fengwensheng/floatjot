@@ -1,6 +1,6 @@
 # 当前状态
 
-更新于 2026-12-04
+更新于 2026-12-11
 
 <!--
 新会话只读这一个文件就要能接上工作。每次会话结束前更新。
@@ -20,11 +20,14 @@
 - 按 [decisions/007](decisions/007-项目更名为FloatJot浮窗小记.md) 完成全量更名：中文名「浮窗小记」、英文名 **FloatJot**、根目录迁移至 `~/Dev/ai/demo/floatjot`、Bundle ID 变更为 `com.vincentfeng.FloatJot`，且 `BookMarkdownCodec` 写入 `<!-- floatjot: ... -->` 并向下兼容旧 `<!-- readfloat: ... -->`（2026-12-04）。
 - 已同步回写 `IDEA-005` 与 `07_Ideas/README.md` 的项目名称及目录路径（2026-12-04）。
 - 完成 `v0.1.0` 里程碑收尾与开源发布准备：初始化 Git 仓库（`main`）、补齐 `.gitignore` 与 MIT `LICENSE`（2026 Vincent Feng）、采集 3 张脱敏实机功能截图至 `docs/assets/showcase/`、撰写中英双语 `README.md`、更新 [workflow.md](workflow.md) 为相对路径，并创建 GitHub public 仓库 `fengwensheng/floatjot` 推送初始提交与 `v0.1.0` tag（2026-12-04）。
+- 在 [backlog.md](backlog.md) 新增两项远期想法：「非读书场景适配（Agent 对话 & 无上下文闪念）」与「AI 轻辅助减负（自动定标题/路径 + 要点一键润色 + 着色器动效）」（2026-12-04）。
+- 完成 `002-prompt-board`（FloatJot v1.5 Prompt 白板 + Typora 章节引用）规格锁定、3 批次 5 个 Task 编码、实机 5 项验收与两轮问题修复（详见 [pitfalls.md](pitfalls.md) #2/#3），全量测试与构建全绿（`NoteCore` `swift test` 14/14 零 UI/系统依赖、`FloatJotAppTests` `xcodebuild test` 26/26、Debug `FloatJot.app` 构建成功），已冻结 [002-prompt-board](specs/002-prompt-board/verification.md)（2026-12-11）。
 
 ## 下一步
 
-1. 为 `FloatJot.app` 重新勾选一次「辅助功能」权限，清理 `/tmp/readfloat-verify` 并在偏好设置中确认正式笔记目录。
-2. 视实际使用反馈择机规划 `002-v1.5-prompt-board`（Prompt 白板 + Typora 章节引用）。
+1. 提交 `002-prompt-board` 实现与冻结文档至 Git（并视需要打 `v0.2.0` / 更新 `README.md`）。
+2. 回写来源想法文件 `IDEA-005` 的 v1.5 完成进展与状态。
+3. 视日常使用反馈规划 v2（附带 reading-notes skill 自动回写）或 [backlog.md](backlog.md) 中的非读书场景适配。
 
 ## 未决问题
 

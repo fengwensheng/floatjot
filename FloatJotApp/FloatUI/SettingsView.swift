@@ -3,28 +3,40 @@ import KeyboardShortcuts
 import NoteCore
 import SwiftUI
 
-/// 偏好设置页：归档目录、全局快捷键、边缘把手、AI 提示词模板与系统权限引导。
+/// 偏好设置页：归档目录、全局快捷键、边缘把手、Prompt 白板设置、AI 提示词模板与系统权限引导。
 public struct SettingsView: View {
     private let preferencesStore: PreferencesStoring
     private let contextCapturer: ContextCapturing
+    private let promptBoardViewModel: PromptBoardViewModel?
+    private let draftStore: PromptBoardDraftStoring
 
     @State private var notesDirectoryPath: String
     @State private var edgeHandleEnabled: Bool
     @State private var edgeHandleSide: EdgeSide
     @State private var promptTemplate: String
+    @State private var promptBoardCopyMode: PromptCopyMode
+    @State private var promptBoardTemplate: String
     @State private var permissionSnapshot: PermissionSnapshot
+    @State private var showResetDraftConfirm = false
+    @State private var draftResetFeedback: String?
 
     public init(
         preferencesStore: PreferencesStoring,
-        contextCapturer: ContextCapturing
+        contextCapturer: ContextCapturing,
+        promptBoardViewModel: PromptBoardViewModel? = nil,
+        draftStore: PromptBoardDraftStoring = FilePromptBoardDraftStore()
     ) {
         self.preferencesStore = preferencesStore
         self.contextCapturer = contextCapturer
+        self.promptBoardViewModel = promptBoardViewModel
+        self.draftStore = draftStore
         let current = preferencesStore.current
         _notesDirectoryPath = State(initialValue: current.notesDirectoryPath)
         _edgeHandleEnabled = State(initialValue: current.edgeHandleEnabled)
         _edgeHandleSide = State(initialValue: current.edgeHandleSide)
         _promptTemplate = State(initialValue: current.promptTemplate)
+        _promptBoardCopyMode = State(initialValue: current.promptBoardCopyMode)
+        _promptBoardTemplate = State(initialValue: current.promptBoardTemplate)
         _permissionSnapshot = State(initialValue: contextCapturer.checkPermissions())
     }
 
@@ -102,10 +114,74 @@ public struct SettingsView: View {
                 }
             }
 
+            Section("Prompt 白板") {
+                Picker("默认复制模式", selection: $promptBoardCopyMode) {
+                    Text("引用模式（保留 @路径#章节）").tag(PromptCopyMode.reference)
+                    Text("展开模式（替换为章节原文）").tag(PromptCopyMode.expand)
+                }
+                .onChange(of: promptBoardCopyMode) { _, newValue in
+                    preferencesStore.update { $0.promptBoardCopyMode = newValue }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("白板草稿存储位置")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    HStack(spacing: 8) {
+                        Text(promptBoardViewModel?.draftStoragePath ?? draftStore.storageURL.path)
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Button("在访达中打开") {
+                            let url = URL(fileURLWithPath: promptBoardViewModel?.draftStoragePath ?? draftStore.storageURL.path)
+                            let dir = url.deletingLastPathComponent()
+                            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                            NSWorkspace.shared.open(dir)
+                        }
+
+                        Button("清空草稿", role: .destructive) {
+                            showResetDraftConfirm = true
+                        }
+                    }
+
+                    if let feedback = draftResetFeedback {
+                        Text(feedback)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("白板自定义模板（可选；留空则直接复制白板原文，可用 {{prompt}} 指定插入位置）")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    TextEditor(text: $promptBoardTemplate)
+                        .font(.system(size: 12, design: .monospaced))
+                        .frame(minHeight: 72)
+                        .onChange(of: promptBoardTemplate) { _, newValue in
+                            preferencesStore.update { $0.promptBoardTemplate = newValue }
+                        }
+
+                    HStack {
+                        Spacer()
+                        Button("清空模板") {
+                            promptBoardTemplate = ""
+                            preferencesStore.update { $0.promptBoardTemplate = "" }
+                        }
+                        .disabled(promptBoardTemplate.isEmpty)
+                    }
+                }
+            }
+
             Section("系统权限状态") {
                 HStack {
                     Label(
-                        permissionSnapshot.accessibilityGranted ? "辅助功能：已授权" : "辅助功能：未授权（一键摘录需此权限）",
+                        permissionSnapshot.accessibilityGranted ? "辅助功能：已授权" : "辅助功能：未授权（一键摘录与白板读取编辑器路径需此权限）",
                         systemImage: permissionSnapshot.accessibilityGranted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
                     )
                     .foregroundStyle(permissionSnapshot.accessibilityGranted ? .green : .orange)
@@ -134,9 +210,24 @@ public struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 560, height: 540)
+        .frame(width: 580, height: 640)
+        .confirmationDialog(
+            "确定清空白板草稿？",
+            isPresented: $showResetDraftConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("清空草稿", role: .destructive) {
+                resetPromptBoardDraft()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("此操作会删除本地白板草稿文件并清空当前白板内容。")
+        }
         .onAppear {
             permissionSnapshot = contextCapturer.checkPermissions()
+            let current = preferencesStore.current
+            promptBoardCopyMode = current.promptBoardCopyMode
+            promptBoardTemplate = current.promptBoardTemplate
         }
         .task(id: permissionSnapshot.accessibilityGranted) {
             guard !permissionSnapshot.accessibilityGranted else { return }
@@ -164,6 +255,20 @@ public struct SettingsView: View {
         if panel.runModal() == .OK, let url = panel.url {
             notesDirectoryPath = url.path
             preferencesStore.update { $0.notesDirectoryPath = url.path }
+        }
+    }
+
+    private func resetPromptBoardDraft() {
+        if let promptBoardViewModel {
+            promptBoardViewModel.resetDraft()
+            draftResetFeedback = "已清空白板草稿"
+        } else {
+            do {
+                try draftStore.reset()
+                draftResetFeedback = "已清空白板草稿"
+            } catch {
+                draftResetFeedback = "清空草稿失败：\(error.localizedDescription)"
+            }
         }
     }
 }

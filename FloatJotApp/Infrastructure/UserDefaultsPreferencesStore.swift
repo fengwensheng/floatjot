@@ -20,19 +20,49 @@ public struct AppPreferences: Codable, Equatable, Sendable {
     public var edgeHandleSide: EdgeSide
     public var promptTemplate: String
     public var panelFrame: CGRect?
+    public var promptBoardCopyMode: PromptCopyMode
+    public var promptBoardTemplate: String
 
     public init(
         notesDirectoryPath: String = AppPreferences.defaultNotesDirectoryPath(),
         edgeHandleEnabled: Bool = true,
         edgeHandleSide: EdgeSide = .right,
         promptTemplate: String = PromptAssembler.defaultTemplate,
-        panelFrame: CGRect? = nil
+        panelFrame: CGRect? = nil,
+        promptBoardCopyMode: PromptCopyMode = .reference,
+        promptBoardTemplate: String = ""
     ) {
         self.notesDirectoryPath = notesDirectoryPath
         self.edgeHandleEnabled = edgeHandleEnabled
         self.edgeHandleSide = edgeHandleSide
         self.promptTemplate = promptTemplate
         self.panelFrame = panelFrame
+        self.promptBoardCopyMode = promptBoardCopyMode
+        self.promptBoardTemplate = promptBoardTemplate
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case notesDirectoryPath
+        case edgeHandleEnabled
+        case edgeHandleSide
+        case promptTemplate
+        case panelFrame
+        case promptBoardCopyMode
+        case promptBoardTemplate
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.notesDirectoryPath = try container.decodeIfPresent(String.self, forKey: .notesDirectoryPath)
+            ?? AppPreferences.defaultNotesDirectoryPath()
+        self.edgeHandleEnabled = try container.decodeIfPresent(Bool.self, forKey: .edgeHandleEnabled) ?? true
+        self.edgeHandleSide = try container.decodeIfPresent(EdgeSide.self, forKey: .edgeHandleSide) ?? .right
+        self.promptTemplate = try container.decodeIfPresent(String.self, forKey: .promptTemplate)
+            ?? PromptAssembler.defaultTemplate
+        self.panelFrame = try container.decodeIfPresent(CGRect.self, forKey: .panelFrame)
+        self.promptBoardCopyMode = try container.decodeIfPresent(PromptCopyMode.self, forKey: .promptBoardCopyMode)
+            ?? .reference
+        self.promptBoardTemplate = try container.decodeIfPresent(String.self, forKey: .promptBoardTemplate) ?? ""
     }
 
     public static func defaultNotesDirectoryPath() -> String {

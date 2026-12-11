@@ -229,4 +229,177 @@ struct ContextCaptureTests {
         #expect(ctxB.author == "陆致极")
         #expect(!ctxB.isFallbackUnclassified)
     }
+
+    // MARK: - 002-prompt-board: TyporaContextCapturer
+
+    @Test("Typora AX 读全路径 + 选中文本直读闭环")
+    func testTyporaAXFullPathAndSelection() async throws {
+        struct MockAXDocReader: AXDocumentReading {
+            let path: String?
+            let title: String?
+            func readDocumentPath(pid: pid_t) -> String? { path }
+            func readWindowTitle(pid: pid_t) -> String? { title }
+        }
+
+        let typoraApp = FrontmostAppInfo(
+            name: "Typora",
+            bundleIdentifier: TyporaContextCapturer.typoraBundleID,
+            pid: 4321
+        )
+        let capturer = TyporaContextCapturer(
+            frontmostProvider: MockFrontmostProvider(info: typoraApp),
+            axDocumentReader: MockAXDocReader(path: "/Users/foo/调研 报告.md", title: "调研 报告.md"),
+            selectionCapturer: SelectionCapturer(
+                axReader: MockAXReader(text: "竞品 A 偏重知识库"),
+                pasteboard: MockPasteboardSnapshotter(),
+                keyPoster: MockCopyKeyPoster { false },
+                isAccessibilityGranted: { true }
+            ),
+            scriptRunner: MockAppleScriptRunner { _ in AppleScriptOutput() },
+            permissionChecker: PermissionChecker(accessibilityProvider: { true })
+        )
+
+        let ctx = try await capturer.currentMarkdownDocument()
+        #expect(ctx.isSupportedMarkdownEditor)
+        #expect(!ctx.isAccessibilityDenied)
+        #expect(ctx.filePath == "/Users/foo/调研 报告.md")
+        #expect(ctx.fileName == "调研 报告.md")
+        #expect(ctx.selectedText == "竞品 A 偏重知识库")
+    }
+
+    @Test("Typora 缺失 AX 权限或路径时降级 AppleScript 文件名，非 Markdown 编辑器返回空上下文")
+    func testTyporaFallbackAndNonMarkdownEditor() async throws {
+        struct EmptyAXDocReader: AXDocumentReading {
+            func readDocumentPath(pid: pid_t) -> String? { nil }
+            func readWindowTitle(pid: pid_t) -> String? { nil }
+        }
+
+        // 1. 无 AX 权限：降级拿 AppleScript 文件名，标记 isAccessibilityDenied
+        let typoraApp = FrontmostAppInfo(
+            name: "Typora",
+            bundleIdentifier: TyporaContextCapturer.typoraBundleID,
+            pid: 4321
+        )
+        let noPermCapturer = TyporaContextCapturer(
+            frontmostProvider: MockFrontmostProvider(info: typoraApp),
+            axDocumentReader: EmptyAXDocReader(),
+            selectionCapturer: SelectionCapturer(
+                axReader: MockAXReader(text: nil),
+                pasteboard: MockPasteboardSnapshotter(),
+                keyPoster: MockCopyKeyPoster { false },
+                isAccessibilityGranted: { false }
+            ),
+            scriptRunner: MockAppleScriptRunner { _ in AppleScriptOutput(value: "langgraph.md") },
+            permissionChecker: PermissionChecker(accessibilityProvider: { false })
+        )
+        let ctx1 = try await noPermCapturer.currentMarkdownDocument()
+        #expect(ctx1.isSupportedMarkdownEditor)
+        #expect(ctx1.isAccessibilityDenied)
+        #expect(ctx1.filePath == nil)
+        #expect(ctx1.fileName == "langgraph.md")
+        #expect(ctx1.selectedText == nil)
+
+        // 2. 非 Markdown 编辑器前台：返回空上下文、不崩溃
+        let nonMdCapturer = TyporaContextCapturer(
+            frontmostProvider: MockFrontmostProvider(
+                info: FrontmostAppInfo(name: "Finder", bundleIdentifier: "com.apple.finder", pid: 100)
+            ),
+            axDocumentReader: EmptyAXDocReader(),
+            selectionCapturer: SelectionCapturer(
+                axReader: MockAXReader(text: nil),
+                pasteboard: MockPasteboardSnapshotter(),
+                keyPoster: MockCopyKeyPoster { false },
+                isAccessibilityGranted: { true }
+            ),
+            scriptRunner: MockAppleScriptRunner { _ in AppleScriptOutput() },
+            permissionChecker: PermissionChecker(accessibilityProvider: { true })
+        )
+        let ctx2 = try await nonMdCapturer.currentMarkdownDocument()
+        #expect(!ctx2.isSupportedMarkdownEditor)
+        #expect(ctx2.filePath == nil)
+        #expect(ctx2.fileName == nil)
+        #expect(ctx2.selectedText == nil)
+
+        // 3. file:// URL 含中文百分比编码正确解码
+        let decoded = SystemAXDocumentReader.normalizeDocumentAttributeString(
+            "file:///Users/foo/Library/Mobile%20Documents/%E8%B0%83%E7%A0%94.md"
+        )
+        #expect(decoded == "/Users/foo/Library/Mobile Documents/调研.md")
+    }
+
+    @Test("浮窗自身持有焦点时点击插入引用：先按目标 PID 直读 AX，失败则先切焦 Typora 再 Cmd+C")
+    func testTyporaSelectionWhenSelfPanelIsKey() async throws {
+        struct PIDSelectedAXReader: AXDocumentReading {
+            let pidSelected: String?
+            func readDocumentPath(pid: pid_t) -> String? { "/Users/foo/报告.md" }
+            func readWindowTitle(pid: pid_t) -> String? { "报告.md" }
+            func readSelectedText(pid: pid_t) -> String? { pidSelected }
+        }
+
+        final class ActivationTracker: @unchecked Sendable {
+            var events: [String] = []
+        }
+
+        let typoraApp = FrontmostAppInfo(
+            name: "Typora",
+            bundleIdentifier: TyporaContextCapturer.typoraBundleID,
+            pid: 7777
+        )
+
+        // 路径 A：按目标 PID 直读 AX 选区命中，无需切换焦点
+        let trackerA = ActivationTracker()
+        let capturerA = TyporaContextCapturer(
+            frontmostProvider: MockFrontmostProvider(info: typoraApp),
+            axDocumentReader: PIDSelectedAXReader(pidSelected: "按 PID 直读的选区"),
+            selectionCapturer: SelectionCapturer(
+                axReader: MockAXReader(text: nil),
+                pasteboard: MockPasteboardSnapshotter(),
+                keyPoster: MockCopyKeyPoster { false },
+                isAccessibilityGranted: { true }
+            ),
+            scriptRunner: MockAppleScriptRunner { _ in AppleScriptOutput() },
+            permissionChecker: PermissionChecker(accessibilityProvider: { true }),
+            isSelfKeyWindow: { true },
+            activateTargetApp: { pid in
+                trackerA.events.append("activate:\(pid)")
+                return true
+            },
+            focusSettleDelay: .milliseconds(1)
+        )
+        let ctxA = try await capturerA.currentMarkdownDocument()
+        #expect(ctxA.selectedText == "按 PID 直读的选区")
+        #expect(trackerA.events.isEmpty)
+
+        // 路径 B：PID 直读为空且自身持有焦点 → 先激活 Typora，再触发 Cmd+C 降级
+        let trackerB = ActivationTracker()
+        let pb = MockPasteboardSnapshotter()
+        let capturerB = TyporaContextCapturer(
+            frontmostProvider: MockFrontmostProvider(info: typoraApp),
+            axDocumentReader: PIDSelectedAXReader(pidSelected: nil),
+            selectionCapturer: SelectionCapturer(
+                axReader: MockAXReader(text: nil),
+                pasteboard: pb,
+                keyPoster: MockCopyKeyPoster {
+                    trackerB.events.append("cmdC")
+                    pb.simulateCopyResult("切焦后复制到的 Typora 选区")
+                    return true
+                },
+                isAccessibilityGranted: { true },
+                maxWait: .milliseconds(100),
+                pollInterval: .milliseconds(5)
+            ),
+            scriptRunner: MockAppleScriptRunner { _ in AppleScriptOutput() },
+            permissionChecker: PermissionChecker(accessibilityProvider: { true }),
+            isSelfKeyWindow: { true },
+            activateTargetApp: { pid in
+                trackerB.events.append("activate:\(pid)")
+                return true
+            },
+            focusSettleDelay: .milliseconds(1)
+        )
+        let ctxB = try await capturerB.currentMarkdownDocument()
+        #expect(ctxB.selectedText == "切焦后复制到的 Typora 选区")
+        #expect(trackerB.events == ["activate:7777", "cmdC"])
+        #expect(pb.stringValue == "用户原剪贴板文本")
+    }
 }

@@ -43,3 +43,4 @@
   - [005 非沙盒独立分发与本地 Swift Package 拆出 NoteCore](decisions/005-非沙盒独立分发与本地SwiftPackage拆出NoteCore.md)
   - [006 v1 局部选型：单书 Markdown 条目协议与快捷键及摘录策略](decisions/006-v1局部选型-单书Markdown条目协议与快捷键及摘录策略.md)
   - [007 项目更名为 FloatJot（浮窗小记）](decisions/007-项目更名为FloatJot浮窗小记.md)
+  - [008 引用标记语法与 Typora 路径采集策略](decisions/008-引用标记语法与Typora路径采集策略.md)
