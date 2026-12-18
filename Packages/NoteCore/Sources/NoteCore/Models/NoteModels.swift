@@ -50,6 +50,35 @@ public enum NoteStatus: String, Codable, Equatable, Sendable {
     case organized
 }
 
+/// 条目来源类型。
+/// - `reading`：v1 / v1.5 单书条目（缺省，旧注释无 `source=` 时按此解析）
+/// - `flash`：纯闪念（不依附任何前台上下文）
+/// - `agentConversation`：非阅读应用降级产生的 Agent 对话记录
+public enum QuickNoteSource: Equatable, Sendable {
+    case reading
+    case flash
+    case agentConversation(appName: String)
+
+    /// 面向用户与 AI 消费者的来源展示文案。
+    public var displayName: String {
+        switch self {
+        case .reading:
+            return "读书"
+        case .flash:
+            return "闪念"
+        case .agentConversation(let appName):
+            let trimmed = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? "Agent 对话" : "Agent 对话 · \(trimmed)"
+        }
+    }
+}
+
+/// 显式上下文模式（跟随前台应用 / 纯闪念）。
+public enum ContextMode: String, Codable, Equatable, Sendable {
+    case followFrontmost = "follow_frontmost"
+    case flash = "flash"
+}
+
 /// 单次阅读速记条目。
 public struct QuickNoteEntry: Identifiable, Equatable, Sendable {
     public let id: String
@@ -58,6 +87,8 @@ public struct QuickNoteEntry: Identifiable, Equatable, Sendable {
     public var quote: String?
     public var thought: String
     public var status: NoteStatus
+    /// 条目来源，缺省为 `.reading`，保证 v1 / v1.5 行为不变。
+    public var source: QuickNoteSource
 
     public init(
         id: String = QuickNoteEntry.makeID(),
@@ -65,7 +96,8 @@ public struct QuickNoteEntry: Identifiable, Equatable, Sendable {
         chapter: String? = nil,
         quote: String? = nil,
         thought: String = "",
-        status: NoteStatus = .raw
+        status: NoteStatus = .raw,
+        source: QuickNoteSource = .reading
     ) {
         self.id = id
         self.createdAt = createdAt
@@ -73,6 +105,7 @@ public struct QuickNoteEntry: Identifiable, Equatable, Sendable {
         self.quote = quote
         self.thought = thought
         self.status = status
+        self.source = source
     }
 
     public var isEmpty: Bool {

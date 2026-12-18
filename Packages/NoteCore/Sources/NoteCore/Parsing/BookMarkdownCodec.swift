@@ -105,6 +105,31 @@ public struct BookMarkdownCodec: Sendable {
         return updated
     }
 
+    /// 非读书归档的无损 upsert：仅更新 `updatedAt` / 空 `book`，不写入 author / sourceURL。
+    public func upsert(
+        _ entry: QuickNoteEntry,
+        into parsed: ParsedFile,
+        archiveName: String,
+        now: Date = Date()
+    ) -> ParsedFile {
+        var updated = parsed
+        updated.frontmatter.updatedAt = now
+        if updated.frontmatter.book.isEmpty {
+            updated.frontmatter.book = archiveName
+        }
+
+        if let existingIndex = updated.segments.firstIndex(where: {
+            if case let .entry(item) = $0 { return item.id == entry.id }
+            return false
+        }) {
+            updated.segments[existingIndex] = .entry(entry)
+        } else {
+            updated.segments.append(.entry(entry))
+        }
+
+        return updated
+    }
+
     public func serialize(_ parsed: ParsedFile) -> String {
         var parts: [String] = []
         parts.append(renderFrontmatter(parsed.frontmatter, extraLines: parsed.extraFrontmatterLines))
@@ -245,7 +270,8 @@ public struct BookMarkdownCodec: Sendable {
                     chapter: chapter,
                     quote: parsedContent.quote,
                     thought: parsedContent.thought,
-                    status: parsedContent.status
+                    status: parsedContent.status,
+                    source: metaMatch.source
                 )
                 segments.append(.entry(entry))
                 index = blockEnd
@@ -263,6 +289,7 @@ public struct BookMarkdownCodec: Sendable {
         let lineIndex: Int
         let id: String
         let status: NoteStatus
+        let source: QuickNoteSource
     }
 
     private func findEntryMetadata(startingAt start: Int, in lines: [String]) -> MetadataMatch? {
@@ -272,15 +299,20 @@ public struct BookMarkdownCodec: Sendable {
             let trimmed = lines[idx].trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty { continue }
             if let parsed = parseMetadataComment(trimmed) {
-                return MetadataMatch(lineIndex: idx, id: parsed.id, status: parsed.status)
+                return MetadataMatch(
+                    lineIndex: idx,
+                    id: parsed.id,
+                    status: parsed.status,
+                    source: parsed.source
+                )
             }
             return nil
         }
         return nil
     }
 
-    private func parseMetadataComment(_ line: String) -> (id: String, status: NoteStatus)? {
-        let pattern = #"^<!--\s*(?:floatjot|readfloat):\s*id=([A-Za-z0-9\-_]+)(?:\s+status=([a-zA-Z]+))?\s*-->$"#
+    private func parseMetadataComment(_ line: String) -> (id: String, status: NoteStatus, source: QuickNoteSource)? {
+        let pattern = #"^<!--\s*(?:floatjot|readfloat):\s*id=([A-Za-z0-9\-_]+)(?:\s+status=([a-zA-Z]+))?(?:\s+source=([a-zA-Z]+)(?:\s+app=([^\s]+))?)?\s*-->$"#
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
               let idRange = Range(match.range(at: 1), in: line) else {
@@ -292,7 +324,26 @@ public struct BookMarkdownCodec: Sendable {
             let statusStr = String(line[statusRange]).lowercased()
             status = NoteStatus(rawValue: statusStr) ?? .raw
         }
-        return (id, status)
+
+        // 无 `source=` 键的旧注释一律按读书条目解析（ADR-009）。
+        var source: QuickNoteSource = .reading
+        if let sourceRange = Range(match.range(at: 3), in: line) {
+            let sourceRaw = String(line[sourceRange]).lowercased()
+            switch sourceRaw {
+            case "flash":
+                source = .flash
+            case "agent":
+                var appName = ""
+                if let appRange = Range(match.range(at: 4), in: line) {
+                    let encoded = String(line[appRange])
+                    appName = encoded.removingPercentEncoding ?? encoded
+                }
+                source = .agentConversation(appName: appName)
+            default:
+                source = .reading
+            }
+        }
+        return (id, status, source)
     }
 
     private func parseHeading(_ heading: String) -> (Date?, String?) {
@@ -362,13 +413,16 @@ public struct BookMarkdownCodec: Sendable {
     private func renderEntry(_ entry: QuickNoteEntry) -> String {
         var lines: [String] = []
         let timeStr = DateCoding.displayMinute.string(from: entry.createdAt)
-        if let chapter = entry.chapter?.trimmingCharacters(in: .whitespacesAndNewlines), !chapter.isEmpty {
+        // 非读书条目的二级小标题不写章节（ADR-009）。
+        if entry.source == .reading,
+           let chapter = entry.chapter?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !chapter.isEmpty {
             lines.append("## \(timeStr) · \(chapter)")
         } else {
             lines.append("## \(timeStr)")
         }
 
-        lines.append("<!-- floatjot: id=\(entry.id) status=\(entry.status.rawValue) -->")
+        lines.append(renderMetadataComment(for: entry))
 
         let cleanQuote = entry.quote?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cleanThought = entry.thought.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -387,5 +441,32 @@ public struct BookMarkdownCodec: Sendable {
         }
 
         return lines.joined(separator: "\n")
+    }
+
+    private func renderMetadataComment(for entry: QuickNoteEntry) -> String {
+        var parts = ["id=\(entry.id)", "status=\(entry.status.rawValue)"]
+        switch entry.source {
+        case .reading:
+            // 读书条目保持与 v1 / v1.5 完全一致的注释，不追加 source 键。
+            break
+        case .flash:
+            parts.append("source=flash")
+        case .agentConversation(let appName):
+            parts.append("source=agent")
+            let trimmed = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                parts.append("app=\(Self.encodeAppName(trimmed))")
+            }
+        }
+        return "<!-- floatjot: \(parts.joined(separator: " ")) -->"
+    }
+
+    /// 仅保留 RFC 3986 unreserved ASCII 字符，其余全部百分号编码，保证元数据注释内无空白与 `-->` 风险。
+    private static let appNameAllowedCharacters = CharacterSet(
+        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+    )
+
+    private static func encodeAppName(_ raw: String) -> String {
+        raw.addingPercentEncoding(withAllowedCharacters: appNameAllowedCharacters) ?? raw
     }
 }

@@ -11,17 +11,17 @@
 - **工程组织形态**：Xcode App 工程（系统壳层 + SwiftUI 界面）+ 本地 Swift Package 拆出纯领域内核 `NoteCore`（零 UI/AppKit 依赖，支持终端 `swift test` 快速单测，见 [decisions/005](decisions/005-非沙盒独立分发与本地SwiftPackage拆出NoteCore.md)）。
 - **运行与分发形态**：菜单栏常驻工具（`LSUIElement = YES`，不占程序坞 Dock 图标）；**非沙盒（Non-Sandboxed）独立分发**（自用 / GitHub Release / 公证 DMG），通过系统「辅助功能（Accessibility）」与「自动化（Automation）」授权完成跨应用上下文采集与摘录。
 - **数据存储边界**：
-  - **正式读书笔记**：标准纯 Markdown（`.md`），按书归档写入用户配置的本地 / iCloud 笔记目录（路径可配置，不硬编码）。
-  - **草稿与应用状态**：偏好设置、浮窗位置及未来 v1.5 未发送的 Prompt 白板草稿，存放在 macOS 本机应用数据目录（`UserDefaults` / `Application Support/FloatJot/`），不污染用户的 Markdown 笔记库。
+  - **正式笔记（含非读书条目）**：标准纯 Markdown（`.md`），按书归档（`<书名>.md`，含 v1.5 Prompt 白板与 003 非读书归档落点 `闪念.md` / `<主题>.md`，见 [decisions/009](decisions/009-non-reading-entry-source-and-archive.md)）写入用户配置的本地 / iCloud 笔记目录（路径可配置，不硬编码）；v1 历史兜底文件 `未归类.md` 只读兼容，不再写入新条目。
+  - **草稿与应用状态**：偏好设置（含上下文模式与 Agent 会话主题草稿）、浮窗位置及未来 v1.5 未发送的 Prompt 白板草稿，存放在 macOS 本机应用数据目录（`UserDefaults` / `Application Support/FloatJot/`），不污染用户的 Markdown 笔记库。
 
 ## 模块划分与职责
 
 | 模块 | 所属层 | 核心职责（单一职责） | 明确不做什么 |
 |---|---|---|---|
 | `FloatingShell` | macOS 系统壳层（AppKit） | 管理全屏浮窗 `NSPanel` 显隐与层级（`canJoinAllSpaces` + `fullScreenAuxiliary` + `nonactivatingPanel`）、边缘把手、全局快捷键注册、菜单栏常驻入口（`NSStatusItem`） | 不解析 Markdown、不直接读写笔记文件、不承载业务状态 |
-| `ContextCapture` | macOS 系统服务层（AppKit / AppleScript / AX） | 采集当前前台阅读上下文（浏览器标签页书名/章节/URL、未来 v1.5 通过 `AXUIElement` 读取 Typora 文档路径）与一键摘录选中文本，对外输出统一只读上下文模型；封装系统权限状态检测 | 不拼装 Markdown 或提示词、不直接操作 UI 或磁盘笔记 |
-| `NoteCore` | 纯核心领域与存储内核（本地 Swift Package） | Markdown 笔记模型（Frontmatter 元数据、`status: organized` 标记、引用块与想法块）、按书归档读写（含原子写入/文件协调）、Prompt 模板渲染与复制文本组装（及未来 v1.5 `@文件#章节` 引用解析与展开） | 严禁引入 `AppKit` / `SwiftUI` / 剪贴板 / 全局快捷键等界面或系统采集依赖 |
-| `FloatUI` | 界面呈现层（SwiftUI + `NSTextView` 桥接） | 浮窗主视图（速记编辑、元数据条、一键复制；未来 v1.5 速记与 Prompt 白板标签切换）、偏好设置页、权限引导提示与轻量 ViewModel 编排 | 不直接调 AppleScript / `AXUIElement` / `CGEvent`，不手写底层文件格式拼装 |
+| `ContextCapture` | macOS 系统服务层（AppKit / AppleScript / AX） | 采集当前前台阅读上下文（浏览器标签页书名/章节/URL、通过 `AXUIElement` 读取 Typora 文档路径）与非阅读前台应用信息（降级为「Agent 对话 · <应用名>」，不把窗口标题当书名）与一键摘录选中文本，对外输出统一只读上下文模型；封装系统权限状态检测 | 不拼装 Markdown 或提示词、不直接操作 UI 或磁盘笔记 |
+| `NoteCore` | 纯核心领域与存储内核（本地 Swift Package） | Markdown 笔记模型（Frontmatter 元数据、`status: organized` 标记、引用块与想法块、非读书条目的来源键 `source=` / `app=`）、按书归档与 `闪念.md` / `<主题>.md` 非读书归档读写（含原子写入/文件协调与无损追加）、Prompt 模板渲染与复制文本组装（含 v1.5 `@文件#章节` 引用解析与展开） | 严禁引入 `AppKit` / `SwiftUI` / 剪贴板 / 全局快捷键等界面或系统采集依赖 |
+| `FloatUI` | 界面呈现层（SwiftUI + `NSTextView` 桥接） | 浮窗主视图（速记编辑、上下文模式与元数据条、一键复制；速记与 Prompt 白板标签切换）、偏好设置页、权限引导提示与轻量 ViewModel 编排 | 不直接调 AppleScript / `AXUIElement` / `CGEvent`，不手写底层文件格式拼装 |
 
 ## 模块间协作与全局契约
 - **单向依赖，严禁循环依赖**：
@@ -44,3 +44,4 @@
   - [006 v1 局部选型：单书 Markdown 条目协议与快捷键及摘录策略](decisions/006-v1局部选型-单书Markdown条目协议与快捷键及摘录策略.md)
   - [007 项目更名为 FloatJot（浮窗小记）](decisions/007-项目更名为FloatJot浮窗小记.md)
   - [008 引用标记语法与 Typora 路径采集策略](decisions/008-引用标记语法与Typora路径采集策略.md)
+  - [009 非读书条目的来源编码与归档落点](decisions/009-non-reading-entry-source-and-archive.md)

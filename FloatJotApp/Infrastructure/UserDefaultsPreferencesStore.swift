@@ -22,6 +22,10 @@ public struct AppPreferences: Codable, Equatable, Sendable {
     public var panelFrame: CGRect?
     public var promptBoardCopyMode: PromptCopyMode
     public var promptBoardTemplate: String
+    /// 上次上下文模式（跟随前台应用 / 闪念），默认跟随前台应用（REQ-201 / REQ-208）。
+    public var contextMode: ContextMode
+    /// Agent 对话会话主题草稿，默认空串（空串时由界面回退为来源应用名，REQ-208）。
+    public var agentTopicDraft: String
 
     public init(
         notesDirectoryPath: String = AppPreferences.defaultNotesDirectoryPath(),
@@ -30,7 +34,9 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         promptTemplate: String = PromptAssembler.defaultTemplate,
         panelFrame: CGRect? = nil,
         promptBoardCopyMode: PromptCopyMode = .reference,
-        promptBoardTemplate: String = ""
+        promptBoardTemplate: String = "",
+        contextMode: ContextMode = .followFrontmost,
+        agentTopicDraft: String = ""
     ) {
         self.notesDirectoryPath = notesDirectoryPath
         self.edgeHandleEnabled = edgeHandleEnabled
@@ -39,6 +45,8 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         self.panelFrame = panelFrame
         self.promptBoardCopyMode = promptBoardCopyMode
         self.promptBoardTemplate = promptBoardTemplate
+        self.contextMode = contextMode
+        self.agentTopicDraft = agentTopicDraft
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -49,6 +57,8 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         case panelFrame
         case promptBoardCopyMode
         case promptBoardTemplate
+        case contextMode
+        case agentTopicDraft
     }
 
     public init(from decoder: Decoder) throws {
@@ -63,6 +73,9 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         self.promptBoardCopyMode = try container.decodeIfPresent(PromptCopyMode.self, forKey: .promptBoardCopyMode)
             ?? .reference
         self.promptBoardTemplate = try container.decodeIfPresent(String.self, forKey: .promptBoardTemplate) ?? ""
+        self.contextMode = try container.decodeIfPresent(ContextMode.self, forKey: .contextMode)
+            ?? .followFrontmost
+        self.agentTopicDraft = try container.decodeIfPresent(String.self, forKey: .agentTopicDraft) ?? ""
     }
 
     public static func defaultNotesDirectoryPath() -> String {

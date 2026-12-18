@@ -19,6 +19,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var contextCaptureService: ContextCaptureService!
     private var typoraContextCapturer: TyporaContextCapturer!
     private var noteRepository: BookNoteRepository!
+    private var nonReadingNoteRepository: NonReadingNoteRepository!
+    private var nonReadingPromptAssembler: NonReadingPromptAssembler!
+    private var foregroundContextResolver: ForegroundContextResolving!
     private var promptBoardDraftStore: FilePromptBoardDraftStore!
     private var clipboardAdapter: SystemClipboardAdapter!
     private var viewModel: QuickNoteViewModel!
@@ -37,6 +40,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         contextCaptureService = ContextCaptureService()
         typoraContextCapturer = TyporaContextCapturer()
         noteRepository = BookNoteRepository()
+        nonReadingNoteRepository = NonReadingNoteRepository()
+        nonReadingPromptAssembler = NonReadingPromptAssembler()
+        // 前台上下文降级判定复用 ContextCaptureService（单一实例，不新增权限探测）。
+        foregroundContextResolver = contextCaptureService
         promptBoardDraftStore = FilePromptBoardDraftStore()
         clipboardAdapter = SystemClipboardAdapter()
 
@@ -45,7 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             noteStore: noteRepository,
             promptAssembler: PromptAssembler(),
             clipboard: clipboardAdapter,
-            preferencesStore: preferencesStore
+            preferencesStore: preferencesStore,
+            nonReadingStore: nonReadingNoteRepository,
+            nonReadingAssembler: nonReadingPromptAssembler,
+            foregroundContextResolver: foregroundContextResolver
         )
 
         promptBoardViewModel = PromptBoardViewModel(

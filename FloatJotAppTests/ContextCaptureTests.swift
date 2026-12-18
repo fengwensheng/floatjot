@@ -25,6 +25,35 @@ private struct MockAXWindowContextReader: AXWindowContextReading {
     }
 }
 
+/// 记录 AX 窗口读取调用次数的测试替身：验证非阅读应用不会读取 AX 窗口标题（AC-203 / REQ-202）。
+private final class SpyAXWindowContextReader: AXWindowContextReading, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recordedPIDs: [pid_t] = []
+    private let context: AXWindowContext
+
+    init(context: AXWindowContext) {
+        self.context = context
+    }
+
+    var callCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedPIDs.count
+    }
+
+    func readWindowContext(
+        pid: pid_t,
+        preferredTitleKeyword: String?,
+        preferredURLHost: String?,
+        extractWeReadHeading: Bool
+    ) -> AXWindowContext {
+        lock.lock()
+        recordedPIDs.append(pid)
+        lock.unlock()
+        return context
+    }
+}
+
 private struct MockAXReader: AXSelectionReading {
     let text: String?
     func readSelectedText() -> String? { text }
@@ -228,6 +257,175 @@ struct ContextCaptureTests {
         #expect(ctxB.chapter == "二 干支符号模型")
         #expect(ctxB.author == "陆致极")
         #expect(!ctxB.isFallbackUnclassified)
+    }
+
+    // MARK: - 003-non-reading-capture: 前台上下文降级判定
+
+    @Test("微信读书 / Typora 前台返回 .reading 且 bookTitle 与既有一致")
+    func testResolveForegroundContextReading() async {
+        // 1. 微信读书（Chrome 标签页路径）
+        let weReadRunner = MockAppleScriptRunner { _ in
+            AppleScriptOutput(value: "三体 - 第五章 - 微信读书\u{1F}https://weread.qq.com/web/reader/1")
+        }
+        let weReadService = ContextCaptureService(
+            frontmostProvider: MockFrontmostProvider(
+                info: FrontmostAppInfo(name: "Google Chrome", bundleIdentifier: "com.google.Chrome")
+            ),
+            browserReader: BrowserTabReader(scriptRunner: weReadRunner, timeout: .milliseconds(200))
+        )
+        let weReadResolved = await weReadService.resolveForegroundContext()
+        guard case let .reading(weReadCtx) = weReadResolved else {
+            Issue.record("微信读书应返回 .reading，实际为 \(weReadResolved)")
+            return
+        }
+        #expect(weReadCtx.bookTitle == "三体")
+        #expect(weReadCtx.chapter == "第五章")
+        // 与既有 captureActiveReadingContext() 结果完全一致
+        let legacyWeReadCtx = await weReadService.captureActiveReadingContext()
+        #expect(weReadCtx == legacyWeReadCtx)
+
+        // 2. Typora（非浏览器 AX 窗口兜底路径）
+        let typoraService = ContextCaptureService(
+            frontmostProvider: MockFrontmostProvider(
+                info: FrontmostAppInfo(name: "Typora", bundleIdentifier: "abnerworks.Typora", pid: 4321)
+            ),
+            browserReader: BrowserTabReader(scriptRunner: MockAppleScriptRunner { _ in AppleScriptOutput() }),
+            axWindowReader: MockAXWindowContextReader(
+                context: AXWindowContext(windowTitle: "调研 报告.md")
+            )
+        )
+        let typoraResolved = await typoraService.resolveForegroundContext()
+        guard case let .reading(typoraCtx) = typoraResolved else {
+            Issue.record("Typora 应返回 .reading，实际为 \(typoraResolved)")
+            return
+        }
+        #expect(typoraCtx.bookTitle == "调研 报告.md")
+        #expect(typoraCtx.sourceApp == "Typora")
+        #expect(!typoraCtx.isFallbackUnclassified)
+        let legacyTyporaCtx = await typoraService.captureActiveReadingContext()
+        #expect(typoraCtx == legacyTyporaCtx)
+    }
+
+    @Test("Claude / ChatGPT 等非阅读应用降级为 .nonReading 且丢弃窗口标题")
+    func testResolveForegroundContextNonReading() async {
+        // 1. Claude：无浏览器标签、AX 读不到窗口（兜底未归类）
+        let claudeService = ContextCaptureService(
+            frontmostProvider: MockFrontmostProvider(
+                info: FrontmostAppInfo(
+                    name: "Claude",
+                    bundleIdentifier: "com.anthropic.claudefordesktop",
+                    pid: 9001
+                )
+            ),
+            browserReader: BrowserTabReader(scriptRunner: MockAppleScriptRunner { _ in AppleScriptOutput() }),
+            axWindowReader: MockAXWindowContextReader(context: AXWindowContext())
+        )
+        let claudeResolved = await claudeService.resolveForegroundContext()
+        #expect(claudeResolved == .nonReading(appName: "Claude", bundleIdentifier: "com.anthropic.claudefordesktop"))
+        // 既有 captureActiveReadingContext() 仍为未归类兜底，行为未变
+        let claudeLegacy = await claudeService.captureActiveReadingContext()
+        #expect(claudeLegacy.isFallbackUnclassified)
+        #expect(claudeLegacy.bookTitle == "未归类")
+
+        // 2. ChatGPT：AX 能读到窗口标题（拆出空书名 → 兜底未归类）时，标题必须被丢弃
+        let chatGPTService = ContextCaptureService(
+            frontmostProvider: MockFrontmostProvider(
+                info: FrontmostAppInfo(name: "ChatGPT", bundleIdentifier: "com.openai.chat", pid: 9002)
+            ),
+            browserReader: BrowserTabReader(scriptRunner: MockAppleScriptRunner { _ in AppleScriptOutput() }),
+            axWindowReader: MockAXWindowContextReader(
+                context: AXWindowContext(windowTitle: "微信读书")
+            )
+        )
+        let chatGPTResolved = await chatGPTService.resolveForegroundContext()
+        #expect(chatGPTResolved == .nonReading(appName: "ChatGPT", bundleIdentifier: "com.openai.chat"))
+        if case let .nonReading(appName, bundleID) = chatGPTResolved {
+            #expect(!appName.contains("微信读书"))
+            #expect(!(bundleID ?? "").contains("微信读书"))
+        }
+
+        // 3. 浏览器自动化权限拒绝(-1743)且 AX 兜底失败：降级为来源应用名，仍不写书名
+        let deniedService = ContextCaptureService(
+            frontmostProvider: MockFrontmostProvider(
+                info: FrontmostAppInfo(name: "Google Chrome", bundleIdentifier: "com.google.Chrome", pid: 9003)
+            ),
+            browserReader: BrowserTabReader(
+                scriptRunner: MockAppleScriptRunner { _ in AppleScriptOutput(value: nil, errorNumber: -1743) }
+            ),
+            axWindowReader: MockAXWindowContextReader(context: AXWindowContext()),
+            permissionChecker: PermissionChecker(accessibilityProvider: { true })
+        )
+        let deniedResolved = await deniedService.resolveForegroundContext()
+        #expect(deniedResolved == .nonReading(appName: "Google Chrome", bundleIdentifier: "com.google.Chrome"))
+    }
+
+    @Test("AC-203 防护：非阅读应用带非空 AX 窗口标题时仍降级 .nonReading、不读取 AX 且不含窗口标题")
+    func testResolveForegroundContextNonReadingWithNonEmptyAXWindowTitle() async {
+        let cases: [(name: String, bundleID: String, windowTitle: String)] = [
+            ("Claude", "com.anthropic.claudefordesktop", "修复登录超时 bug — Claude"),
+            ("ChatGPT", "com.openai.chat", "ChatGPT"),
+            ("Finder", "com.apple.finder", "Downloads"),
+            ("Antigravity", "com.google.antigravity", "Floatjot Specflow 验证 - Antigravity")
+        ]
+
+        for item in cases {
+            let axSpy = SpyAXWindowContextReader(
+                context: AXWindowContext(windowTitle: item.windowTitle)
+            )
+            let service = ContextCaptureService(
+                frontmostProvider: MockFrontmostProvider(
+                    info: FrontmostAppInfo(
+                        name: item.name,
+                        bundleIdentifier: item.bundleID,
+                        pid: 9100
+                    )
+                ),
+                browserReader: BrowserTabReader(
+                    scriptRunner: MockAppleScriptRunner { _ in AppleScriptOutput() }
+                ),
+                axWindowReader: axSpy
+            )
+
+            let resolved = await service.resolveForegroundContext()
+            #expect(resolved == .nonReading(appName: item.name, bundleIdentifier: item.bundleID))
+            if case let .nonReading(appName, bundleID) = resolved {
+                // 来源应用名必须严格等于应用名本身（窗口标题与应用名同名的场景如 "ChatGPT" 除外）
+                #expect(appName == item.name)
+                if item.windowTitle != item.name {
+                    #expect(!appName.contains(item.windowTitle))
+                }
+                #expect(!(bundleID ?? "").contains(item.windowTitle))
+            } else {
+                Issue.record("\(item.name) 应降级为 .nonReading，实际为 \(resolved)")
+            }
+
+            // 非阅读应用不得读取 AX 窗口标题，也不得把窗口标题当书名
+            #expect(axSpy.callCount == 0)
+            let legacy = await service.captureActiveReadingContext()
+            #expect(legacy.isFallbackUnclassified)
+            #expect(legacy.bookTitle == "未归类")
+            #expect(legacy.bookTitle != item.windowTitle)
+        }
+    }
+
+    @Test("取不到前台应用时返回 .none")
+    func testResolveForegroundContextNone() async {
+        let emptyProvider = ContextCaptureService(
+            frontmostProvider: MockFrontmostProvider(info: nil),
+            browserReader: BrowserTabReader(scriptRunner: MockAppleScriptRunner { _ in AppleScriptOutput() })
+        )
+        let resolved = await emptyProvider.resolveForegroundContext()
+        #expect(resolved == .none)
+
+        // 前台应用存在但无 bundle id 时仍降级为 .nonReading（带应用名，bundle id 为空）
+        let noBundleIDService = ContextCaptureService(
+            frontmostProvider: MockFrontmostProvider(
+                info: FrontmostAppInfo(name: "Claude", bundleIdentifier: nil, pid: 9004)
+            ),
+            browserReader: BrowserTabReader(scriptRunner: MockAppleScriptRunner { _ in AppleScriptOutput() })
+        )
+        let noBundleIDResolved = await noBundleIDService.resolveForegroundContext()
+        #expect(noBundleIDResolved == .nonReading(appName: "Claude", bundleIdentifier: nil))
     }
 
     // MARK: - 002-prompt-board: TyporaContextCapturer

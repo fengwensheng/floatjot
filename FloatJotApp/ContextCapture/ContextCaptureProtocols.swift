@@ -29,6 +29,20 @@ public protocol ContextCapturing: Sendable {
     func openSystemPermissionSettings(_ kind: PermissionKind)
 }
 
+/// 前台应用上下文判定结果：受支持的阅读上下文 / 非阅读应用降级 / 取不到前台应用。
+/// `.nonReading` 只携带来源应用名与可得的 bundle id，绝不携带任何窗口标题。
+public enum ResolvedContext: Equatable, Sendable {
+    case reading(ReadingContext)
+    case nonReading(appName: String, bundleIdentifier: String?)
+    case none
+}
+
+/// 前台上下文降级判定协议（供 FloatUI 注入 Mock 测试）。
+/// 「闪念」模式绝不调用本协议，零 AX / AppleScript 调用。
+public protocol ForegroundContextResolving: Sendable {
+    func resolveForegroundContext() async -> ResolvedContext
+}
+
 // MARK: - Testable Internal Abstractions
 
 public protocol AXSelectionReading: Sendable {

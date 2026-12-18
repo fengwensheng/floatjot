@@ -1,6 +1,57 @@
 import NoteCore
 import SwiftUI
 
+/// 浮窗元数据条的展示状态（design 2.3 用户操作路径与交互契约）。
+/// 只做纯值判定，便于集成测试直接断言三种模式的头部字段分支；
+/// 实际 SwiftUI 渲染在 `QuickNotePanelView.headerBar`。
+public struct QuickNoteMetadataBarState: Equatable, Sendable {
+    /// 闪念模式下分段开关已显示「闪念」，头部补充提示改用该文案，避免相邻重复展示「闪念」字样。
+    public static let flashModeHintText = "不读取前台应用"
+
+    public enum ContextFields: Equatable, Sendable {
+        /// v1 读书头部：书名 + 章节（与冻结行为一致，不显示来源标签）。
+        case reading(bookTitle: String, chapter: String)
+        /// 非阅读降级：来源标签「Agent 对话 · <应用名>」+ 「会话主题」输入。
+        case agentConversation(sourceBadge: String, topic: String, topicPlaceholder: String)
+        /// 闪念：仅显示「闪念」来源标签，隐藏章节与主题输入。
+        case flash(sourceBadge: String)
+    }
+
+    public var mode: ContextMode
+    public var fields: ContextFields
+
+    public init(mode: ContextMode, fields: ContextFields) {
+        self.mode = mode
+        self.fields = fields
+    }
+
+    public var showsBookField: Bool {
+        if case .reading = fields { return true }
+        return false
+    }
+
+    public var showsChapterField: Bool {
+        if case .reading = fields { return true }
+        return false
+    }
+
+    public var showsTopicField: Bool {
+        if case .agentConversation = fields { return true }
+        return false
+    }
+
+    public var sourceBadgeText: String? {
+        switch fields {
+        case .reading:
+            return nil
+        case let .agentConversation(sourceBadge, _, _):
+            return sourceBadge
+        case let .flash(sourceBadge):
+            return sourceBadge
+        }
+    }
+}
+
 /// 浮窗主视图：纸张文房风格，支持「速记 / Prompt 白板」双标签无感切换。
 public struct QuickNotePanelView: View {
     @Bindable private var viewModel: QuickNoteViewModel
@@ -155,72 +206,209 @@ public struct QuickNotePanelView: View {
 
     private var headerBar: some View {
         HStack(spacing: 8) {
-            Image(systemName: "book.closed")
-                .font(.system(size: 13))
-                .foregroundStyle(StationeryTheme.bookmarkAccent)
+            contextModeSwitch
 
-            TextField(
-                "书名",
-                text: Binding(
-                    get: { viewModel.bookTitle },
-                    set: { viewModel.updateBookTitle($0) }
-                )
-            )
-            .textFieldStyle(.plain)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(StationeryTheme.inkPrimary)
+            Divider()
+                .frame(height: 14)
+                .overlay(StationeryTheme.hairlineBorder)
 
-            Text("·")
-                .foregroundStyle(StationeryTheme.inkSecondary)
+            headerContextFields
 
-            TextField(
-                "章节（可选）",
-                text: Binding(
-                    get: { viewModel.chapter },
-                    set: { viewModel.updateChapter($0) }
-                )
-            )
-            .textFieldStyle(.plain)
-            .font(.system(size: 12))
-            .foregroundStyle(StationeryTheme.inkSecondary)
-            .frame(maxWidth: 150)
-
-            Spacer(minLength: 4)
-
-            if promptBoardViewModel == nil {
-                Button {
-                    viewModel.startNewEntry()
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 12, weight: .medium))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(StationeryTheme.inkSecondary)
-                .help("新建一条速记")
-
-                Button {
-                    onOpenSettings()
-                } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 12))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(StationeryTheme.inkSecondary)
-                .help("偏好设置")
-
-                Button {
-                    onClosePanel()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .medium))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(StationeryTheme.inkSecondary)
-                .help("收起浮窗 (Esc)")
-            }
+            trailingHeaderControls
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
+    }
+
+    /// 「跟随应用 / 闪念」分段开关：点选即写入偏好（REQ-201 / AC-201）。
+    private var contextModeSwitch: some View {
+        HStack(spacing: 2) {
+            contextModeSegment(.followFrontmost, title: "跟随应用", systemImage: "macwindow")
+            contextModeSegment(.flash, title: "闪念", systemImage: "bolt")
+        }
+        .padding(2)
+        .background(StationeryTheme.surfaceElevated)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("FloatJot.ContextModeSwitch")
+        .help("上下文模式：跟随应用识别阅读 / Agent 对话；闪念不读取任何前台信息")
+    }
+
+    private func contextModeSegment(_ mode: ContextMode, title: String, systemImage: String) -> some View {
+        let isSelected = viewModel.contextMode == mode
+        return Button {
+            guard viewModel.contextMode != mode else { return }
+            Task { @MainActor in
+                await viewModel.switchContextMode(mode)
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 10))
+                Text(title)
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(isSelected ? StationeryTheme.bookmarkAccent.opacity(0.16) : Color.clear)
+            .foregroundStyle(isSelected ? StationeryTheme.bookmarkAccent : StationeryTheme.inkSecondary)
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(
+            mode == .flash ? "FloatJot.ContextModeFlash" : "FloatJot.ContextModeFollowFrontmost"
+        )
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    @ViewBuilder
+    private var headerContextFields: some View {
+        switch viewModel.metadataBarState.fields {
+        case .reading:
+            readingContextFields()
+        case let .agentConversation(sourceBadge, topic, topicPlaceholder):
+            nonReadingContextFields(
+                sourceBadge: sourceBadge,
+                topic: topic,
+                topicPlaceholder: topicPlaceholder
+            )
+        case let .flash(sourceBadge):
+            flashModeIndicator(sourceBadge: sourceBadge)
+            Spacer(minLength: 4)
+        }
+    }
+
+    @ViewBuilder
+    private func readingContextFields() -> some View {
+        Image(systemName: "book.closed")
+            .font(.system(size: 13))
+            .foregroundStyle(StationeryTheme.bookmarkAccent)
+
+        TextField(
+            "书名",
+            text: Binding(
+                get: { viewModel.bookTitle },
+                set: { viewModel.updateBookTitle($0) }
+            )
+        )
+        .textFieldStyle(.plain)
+        .font(.system(size: 13, weight: .semibold))
+        .foregroundStyle(StationeryTheme.inkPrimary)
+
+        Text("·")
+            .foregroundStyle(StationeryTheme.inkSecondary)
+
+        TextField(
+            "章节（可选）",
+            text: Binding(
+                get: { viewModel.chapter },
+                set: { viewModel.updateChapter($0) }
+            )
+        )
+        .textFieldStyle(.plain)
+        .font(.system(size: 12))
+        .foregroundStyle(StationeryTheme.inkSecondary)
+        .frame(maxWidth: 110)
+
+        Spacer(minLength: 4)
+    }
+
+    /// 非阅读降级：显示来源标签「Agent 对话 · <应用名>」+ 「会话主题」输入（REQ-202）。
+    @ViewBuilder
+    private func nonReadingContextFields(
+        sourceBadge: String,
+        topic: String,
+        topicPlaceholder: String
+    ) -> some View {
+        Image(systemName: "bubble.left.and.text.bubble.right")
+            .font(.system(size: 12))
+            .foregroundStyle(StationeryTheme.bookmarkAccent)
+
+        sourceBadgeView(sourceBadge)
+
+        TextField(
+            topicPlaceholder,
+            text: Binding(
+                get: { viewModel.agentTopic },
+                set: { viewModel.updateAgentTopic($0) }
+            )
+        )
+        .textFieldStyle(.plain)
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(StationeryTheme.inkPrimary)
+        .accessibilityIdentifier("FloatJot.AgentTopicField")
+
+        Spacer(minLength: 4)
+    }
+
+    /// 闪念模式头部提示：选中态分段开关已显示「闪念」，此处仅用轻量胶囊说明零权限语义，
+    /// 避免「⚡ 闪念 | 闪念」视觉重复；保留 `FloatJot.SourceBadge` 可访问性标识与「闪念」语义标签。
+    private func flashModeIndicator(sourceBadge: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "lock.shield")
+                .font(.system(size: 10))
+            Text(QuickNoteMetadataBarState.flashModeHintText)
+                .font(.system(size: 11))
+        }
+        .foregroundStyle(StationeryTheme.inkSecondary)
+        .lineLimit(1)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(StationeryTheme.surfaceElevated)
+        .clipShape(Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("FloatJot.SourceBadge")
+        .accessibilityLabel("闪念模式：\(sourceBadge)，\(QuickNoteMetadataBarState.flashModeHintText)")
+        .help("闪念模式不读取任何前台窗口标题、URL 或选区，零系统权限依赖")
+    }
+
+    private func sourceBadgeView(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(StationeryTheme.bookmarkAccent)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(StationeryTheme.bookmarkAccent.opacity(0.12))
+            .clipShape(Capsule())
+            .accessibilityIdentifier("FloatJot.SourceBadge")
+            .help("当前条目来源：\(text)")
+    }
+
+    @ViewBuilder
+    private var trailingHeaderControls: some View {
+        if promptBoardViewModel == nil {
+            Button {
+                viewModel.startNewEntry()
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(StationeryTheme.inkSecondary)
+            .help("新建一条速记")
+
+            Button {
+                onOpenSettings()
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 12))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(StationeryTheme.inkSecondary)
+            .help("偏好设置")
+
+            Button {
+                onClosePanel()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(StationeryTheme.inkSecondary)
+            .help("收起浮窗 (Esc)")
+        }
     }
 
     private func bannerBar(

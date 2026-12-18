@@ -23,12 +23,13 @@
 - 在 [backlog.md](backlog.md) 新增两项远期想法：「非读书场景适配（Agent 对话 & 无上下文闪念）」与「AI 轻辅助减负（自动定标题/路径 + 要点一键润色 + 着色器动效）」（2026-12-04）。
 - 完成 `002-prompt-board`（FloatJot v1.5 Prompt 白板 + Typora 章节引用）规格锁定、3 批次 5 个 Task 编码、实机 5 项验收与两轮问题修复（详见 [pitfalls.md](pitfalls.md) #2/#3），全量测试与构建全绿（`NoteCore` `swift test` 14/14 零 UI/系统依赖、`FloatJotAppTests` `xcodebuild test` 26/26、Debug `FloatJot.app` 构建成功），已冻结 [002-prompt-board](specs/002-prompt-board/verification.md)（2026-12-11）。
 - 在 [backlog.md](backlog.md) 新增远期想法：「粘贴已复制图片（剪贴板图片粘贴）」（2026-12-18）。
+- 完成 `003-non-reading-capture`（非读书场景适配）并冻结规格包（2026-12-18）：显式「跟随应用 / 闪念」上下文模式与模式记忆、非阅读应用自动降级为「Agent 对话 · <应用名>」（不再把窗口标题当书名）、`闪念.md` / `<主题>.md` 独立归档（历史 `未归类.md` 只读兼容，不迁移不重写）与含来源的纯 Markdown 一键复制；`NoteCore` 零 UI/系统依赖红线保持。实机 5 项防共谋验收（闪念零权限落盘、Claude Code / ChatGPT 降级与主题改写、读书场景回归、手改文件无损追加与复制产物、全量自动化与 Debug 构建）全部通过，测试基线：`NoteCore` `swift test` 24 tests / 3 suites、`FloatJotAppTests` `xcodebuild test` 43 tests / 9 suites、Debug `FloatJot.app` 构建成功；选型见 [decisions/009](decisions/009-non-reading-entry-source-and-archive.md)，实机踩坑见 [pitfalls.md](pitfalls.md) #4 / #5，签字见 [verification.md](specs/003-non-reading-capture/verification.md)；已清理 [backlog.md](backlog.md) 中对应的「非读书场景适配」条目。
 
 ## 下一步
 
-1. 提交 `002-prompt-board` 实现与冻结文档至 Git（并视需要打 `v0.2.0` / 更新 `README.md`）。
-2. 回写来源想法文件 `IDEA-005` 的 v1.5 完成进展与状态。
-3. 视日常使用反馈规划 v2（附带 reading-notes skill 自动回写）或 [backlog.md](backlog.md) 中的非读书场景适配。
+1. 提交 `002-prompt-board` 与 `003-non-reading-capture` 实现/文档至 Git（并视需要打 `v0.2.0` / 更新 `README.md`）。
+2. 回写来源想法文件 `IDEA-005` 的 v1.5 Prompt 白板与 003（非读书场景适配）进展与状态。
+3. 视日常使用反馈规划 v2（附带 reading-notes skill 自动回写）或 [backlog.md](backlog.md) 中的后续想法。
 
 ## 未决问题
 

@@ -78,8 +78,8 @@ public final class WorkspaceFrontmostAppProvider: FrontmostAppProviding, @unchec
     }
 }
 
-/// ContextCapture 对外总入口，实现 ContextCapturing 协议。
-public final class ContextCaptureService: ContextCapturing, @unchecked Sendable {
+/// ContextCapture 对外总入口，实现 ContextCapturing 与 ForegroundContextResolving 协议。
+public final class ContextCaptureService: ContextCapturing, ForegroundContextResolving, @unchecked Sendable {
     private let frontmostProvider: FrontmostAppProviding
     private let browserReader: BrowserTabReader
     private let axWindowReader: AXWindowContextReading
@@ -151,14 +151,19 @@ public final class ContextCaptureService: ContextCapturing, @unchecked Sendable 
 
         case let .permissionDenied(deniedHostBundleID):
             permissionChecker.recordAutomationDenied(bundleID: deniedHostBundleID)
-            if let pid = targetAXPID,
+            if isSupportedReadingSource(bundleID: bundleID),
+               let pid = targetAXPID,
                let fallback = captureViaAX(pid: pid, app: app) {
                 return fallback
             }
             return .unclassified(sourceApp: app.name, bundleIdentifier: deniedHostBundleID)
 
         case .unsupportedApp, .unavailable:
-            if let pid = targetAXPID,
+            // 仅对受支持的阅读 / 文档应用白名单才允许用 AX 窗口标题解析书名；
+            // 非阅读应用（ChatGPT / Claude / Finder / IDE 等）直接未归类，由 `resolveForegroundContext()`
+            // 降级为 `.nonReading(appName:bundleIdentifier:)` 并丢弃窗口标题（AC-203 / REQ-202）。
+            if isSupportedReadingSource(bundleID: bundleID),
+               let pid = targetAXPID,
                let fallback = captureViaAX(pid: pid, app: app) {
                 return fallback
             }
@@ -170,6 +175,24 @@ public final class ContextCaptureService: ContextCapturing, @unchecked Sendable 
         await selectionCapturer.captureSelectedText()
     }
 
+    /// 前台上下文降级判定：复用既有 `captureActiveReadingContext()` 单次采集，不新增 AX / AppleScript 调用或权限探测。
+    /// - 非兜底结果（受支持的阅读上下文）→ `.reading`，`bookTitle` 与既有一致；
+    /// - 兜底未归类结果（`isFallbackUnclassified`）→ 丢弃窗口标题，只返回来源应用名与 bundle id 的 `.nonReading`；
+    /// - 取不到前台应用 → `.none`。
+    public func resolveForegroundContext() async -> ResolvedContext {
+        let reading = await captureActiveReadingContext()
+        guard reading.isFallbackUnclassified else {
+            return .reading(reading)
+        }
+        guard let app = frontmostProvider.frontmostApp() else {
+            return .none
+        }
+        return .nonReading(
+            appName: app.name,
+            bundleIdentifier: app.bundleIdentifier ?? reading.bundleIdentifier
+        )
+    }
+
     public func checkPermissions() -> PermissionSnapshot {
         permissionChecker.snapshot()
     }
@@ -179,6 +202,17 @@ public final class ContextCaptureService: ContextCapturing, @unchecked Sendable 
     }
 
     // MARK: - Private
+
+    /// 明确受支持的阅读 / 文档应用白名单：只有这些来源的 AX 窗口标题才允许交给 `BookTitleParser` 解析书名。
+    /// - 浏览器与 Chromium PWA：复用 `BrowserTabReader.hostBrowserBundleID(for:)` 既有路由表；
+    /// - Markdown 编辑器（Typora 等）：复用 `TyporaContextCapturer.supportedMarkdownEditorBundleIDs` 既有支持集合。
+    /// 白名单之外的应用（ChatGPT / Claude / Finder / IDE 等）绝不读取 AX 窗口标题当书名。
+    private func isSupportedReadingSource(bundleID: String) -> Bool {
+        if BrowserTabReader.hostBrowserBundleID(for: bundleID) != nil {
+            return true
+        }
+        return TyporaContextCapturer.supportedMarkdownEditorBundleIDs.contains(bundleID)
+    }
 
     private func resolveAXTargetPID(for app: FrontmostAppInfo, bundleID: String) -> pid_t? {
         if let hostBundleID = BrowserTabReader.hostBrowserBundleID(for: bundleID),

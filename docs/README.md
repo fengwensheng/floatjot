@@ -11,6 +11,8 @@
 | [workflow.md](workflow.md) | 怎么运行、调试、验证 | 偶尔 | 需要验证或调试时 |
 | [research/](research/README.md) | 调研和可行性实验结论 | 按需 | 做技术选型时 |
 | [specs/001-v1-quick-note/](specs/001-v1-quick-note/proposal.md) | v1（悬浮速记 + 复制给 AI）SDD 规格包（已冻结） | 已冻结 | 历史追溯与边界参照 |
+| [specs/002-prompt-board/](specs/002-prompt-board/proposal.md) | v1.5（Prompt 白板 + Typora 章节引用）SDD 规格包（已冻结） | 已冻结 | 历史追溯与边界参照 |
+| [specs/003-non-reading-capture/](specs/003-non-reading-capture/proposal.md) | 非读书场景适配（上下文模式 + `闪念.md` / `<主题>.md` 归档）SDD 规格包（已冻结） | 已冻结 | 历史追溯与边界参照 |
 
 <!--
 实现级文档按需长出（做完即冻结），创建时在上表加一行：
