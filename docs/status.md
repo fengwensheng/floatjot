@@ -1,6 +1,6 @@
 # 当前状态
 
-更新于 2026-12-11
+更新于 2026-12-18
 
 <!--
 新会话只读这一个文件就要能接上工作。每次会话结束前更新。
@@ -22,6 +22,7 @@
 - 完成 `v0.1.0` 里程碑收尾与开源发布准备：初始化 Git 仓库（`main`）、补齐 `.gitignore` 与 MIT `LICENSE`（2026 Vincent Feng）、采集 3 张脱敏实机功能截图至 `docs/assets/showcase/`、撰写中英双语 `README.md`、更新 [workflow.md](workflow.md) 为相对路径，并创建 GitHub public 仓库 `fengwensheng/floatjot` 推送初始提交与 `v0.1.0` tag（2026-12-04）。
 - 在 [backlog.md](backlog.md) 新增两项远期想法：「非读书场景适配（Agent 对话 & 无上下文闪念）」与「AI 轻辅助减负（自动定标题/路径 + 要点一键润色 + 着色器动效）」（2026-12-04）。
 - 完成 `002-prompt-board`（FloatJot v1.5 Prompt 白板 + Typora 章节引用）规格锁定、3 批次 5 个 Task 编码、实机 5 项验收与两轮问题修复（详见 [pitfalls.md](pitfalls.md) #2/#3），全量测试与构建全绿（`NoteCore` `swift test` 14/14 零 UI/系统依赖、`FloatJotAppTests` `xcodebuild test` 26/26、Debug `FloatJot.app` 构建成功），已冻结 [002-prompt-board](specs/002-prompt-board/verification.md)（2026-12-11）。
+- 在 [backlog.md](backlog.md) 新增远期想法：「粘贴已复制图片（剪贴板图片粘贴）」（2026-12-18）。
 
 ## 下一步
 
