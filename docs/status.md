@@ -1,6 +1,6 @@
 # 当前状态
 
-更新于 2026-12-18
+更新于 2026-12-20
 
 <!--
 新会话只读这一个文件就要能接上工作。每次会话结束前更新。
@@ -25,11 +25,12 @@
 - 在 [backlog.md](backlog.md) 新增远期想法：「粘贴已复制图片（剪贴板图片粘贴）」（2026-12-18）。
 - 完成 `003-non-reading-capture`（非读书场景适配）并冻结规格包（2026-12-18）：显式「跟随应用 / 闪念」上下文模式与模式记忆、非阅读应用自动降级为「Agent 对话 · <应用名>」（不再把窗口标题当书名）、`闪念.md` / `<主题>.md` 独立归档（历史 `未归类.md` 只读兼容，不迁移不重写）与含来源的纯 Markdown 一键复制；`NoteCore` 零 UI/系统依赖红线保持。实机 5 项防共谋验收（闪念零权限落盘、Claude Code / ChatGPT 降级与主题改写、读书场景回归、手改文件无损追加与复制产物、全量自动化与 Debug 构建）全部通过，测试基线：`NoteCore` `swift test` 24 tests / 3 suites、`FloatJotAppTests` `xcodebuild test` 43 tests / 9 suites、Debug `FloatJot.app` 构建成功；选型见 [decisions/009](decisions/009-non-reading-entry-source-and-archive.md)，实机踩坑见 [pitfalls.md](pitfalls.md) #4 / #5，签字见 [verification.md](specs/003-non-reading-capture/verification.md)；已清理 [backlog.md](backlog.md) 中对应的「非读书场景适配」条目。
 
+- 002 / 003 实现与文档已提交并推送至 `origin/main`（`c9c6d02`），工作区干净（2026-12-20）。
+
 ## 下一步
 
-1. 提交 `002-prompt-board` 与 `003-non-reading-capture` 实现/文档至 Git（并视需要打 `v0.2.0` / 更新 `README.md`）。
-2. 回写来源想法文件 `IDEA-005` 的 v1.5 Prompt 白板与 003（非读书场景适配）进展与状态。
-3. 视日常使用反馈规划 v2（附带 reading-notes skill 自动回写）或 [backlog.md](backlog.md) 中的后续想法。
+1. （可选）回写来源想法文件 `IDEA-005` 的 v1.5 Prompt 白板与 003 进展，并视需要打 `v0.2.0` tag / 更新 `README.md`（徽章仍为 v0.1.0，缺 003 说明）。
+2. 视日常使用反馈规划 v2（附带 reading-notes skill 自动回写）或 [backlog.md](backlog.md) 中的后续想法。
 
 ## 未决问题
 
