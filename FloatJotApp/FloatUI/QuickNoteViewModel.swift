@@ -38,6 +38,13 @@ public final class QuickNoteViewModel {
     public var permissionBannerKind: PermissionKind?
     public var copyFeedbackMessage: String?
 
+    // MARK: 004-clipboard-image-paste 速记图片附件状态
+
+    /// 当前速记草稿的附件项（占位中 → 就绪）；仅在内存中随当前会话存在，不跨会话恢复。
+    public var attachments: [DraftAttachmentItem] = []
+    /// 最近一次粘贴失败的可读提示（解码失败 / 暂存写入失败）。
+    public var attachmentNoticeMessage: String?
+
     private let contextCapturer: ContextCapturing
     private let noteStore: NoteStoring
     private let promptAssembler: PromptAssembling
@@ -48,11 +55,27 @@ public final class QuickNoteViewModel {
     private let preferencesStore: PreferencesStoring
     private let debounceDuration: Duration
     private let permissionPollInterval: Duration
+    private let clipboardImageReader: ClipboardImageReading
+    private let imageNormalizer: ImageFormatNormalizing
+    private let attachmentStaging: DraftAttachmentStaging
 
     private var debounceTask: Task<Void, Never>?
     private var feedbackTask: Task<Void, Never>?
     private var permissionWatchTask: Task<Void, Never>?
     private var isPanelVisible: Bool = false
+
+    /// 占位附件项 → 后台准备任务（移除占位项时取消）。
+    private var attachmentTasks: [String: Task<Void, Never>] = [:]
+    /// 本会话内成功暂存的 `fileName` → 暂存文件 URL（按引用计数决定删除时机）。
+    private var stagedFileURLs: [String: URL] = [:]
+    /// 暂存 `fileName` → 落盘时实际写入笔记 `assets/` 的 `fileName`（哈希前缀碰撞时会改名）。
+    private var archivedFileNameByStagedFileName: [String: String] = [:]
+    /// 从归档条目解析还原的附件 `fileName` → 笔记 `assets/` 中的既有文件 URL（切换条目回来时用于显示缩略图与幂等重存）。
+    private var hydratedArchiveFileURLs: [String: URL] = [:]
+    /// 本次会话已移除的附件 `fileName`：下次归档成功后若笔记全文不再引用则定向删除 `assets/` 文件。
+    private var pendingRemovedFileNames: Set<String> = []
+    /// 会话结束（收起浮窗）已清空附件项后，为保持重复 `flushPendingSave` 归档内容一致而记住的引用。
+    private var clearedSessionReferences: [AttachmentReference] = []
 
     public init(
         contextCapturer: ContextCapturing,
@@ -64,7 +87,10 @@ public final class QuickNoteViewModel {
         nonReadingAssembler: NonReadingPromptAssembling = NonReadingPromptAssembler(),
         foregroundContextResolver: ForegroundContextResolving? = nil,
         debounceDuration: Duration = .milliseconds(500),
-        permissionPollInterval: Duration = .seconds(1)
+        permissionPollInterval: Duration = .seconds(1),
+        clipboardImageReader: ClipboardImageReading = SystemClipboardImageReader(),
+        imageNormalizer: ImageFormatNormalizing = DefaultImageFormatNormalizer(),
+        attachmentStaging: DraftAttachmentStaging = DraftAttachmentStaging()
     ) {
         self.contextCapturer = contextCapturer
         self.noteStore = noteStore
@@ -79,8 +105,16 @@ public final class QuickNoteViewModel {
         self.preferencesStore = preferencesStore
         self.debounceDuration = debounceDuration
         self.permissionPollInterval = permissionPollInterval
+        self.clipboardImageReader = clipboardImageReader
+        self.imageNormalizer = imageNormalizer
+        self.attachmentStaging = attachmentStaging
         self.contextMode = preferencesStore.current.contextMode
         self.agentTopic = preferencesStore.current.agentTopicDraft
+    }
+
+    /// 草稿是否非空：纯文本 / 摘录 / 仅图片（无文字）均视为非空条目。
+    public var hasDraftContent: Bool {
+        !currentEntry.isEmpty || !attachments.isEmpty
     }
 
     // MARK: - Mode & Archive Routing
@@ -124,9 +158,10 @@ public final class QuickNoteViewModel {
     /// 避免同一条目被同时写进两个归档目标。
     public func switchContextMode(_ mode: ContextMode) async {
         guard contextMode != mode else { return }
-        let hadDraft = !currentEntry.isEmpty
+        let hadDraft = hasDraftContent
         if hadDraft {
             flushPendingSave()
+            clearAttachmentsAfterFlush(rememberReferences: false)
         }
         setContextMode(mode)
         if mode == .followFrontmost {
@@ -187,6 +222,8 @@ public final class QuickNoteViewModel {
             refreshPermissions()
         } else {
             stopPermissionWatch()
+            flushPendingSave()
+            clearAttachmentsAfterFlush(rememberReferences: true, retainOnError: true)
         }
     }
 
@@ -294,6 +331,50 @@ public final class QuickNoteViewModel {
         stopPermissionWatch()
     }
 
+    // MARK: - Clipboard Image Attachments (004)
+
+    /// `Cmd+V` 入口：剪贴板为图片时消费事件（主线程仅取快照 + 追加占位项），否则返回 `false` 回退纯文本粘贴。
+    public func handlePasteCommand() -> Bool {
+        guard let snapshot = clipboardImageReader.snapshotImage() else {
+            return false
+        }
+        attachmentNoticeMessage = nil
+        clearedSessionReferences = []
+        let itemID = UUID().uuidString
+        attachments.append(DraftAttachmentItem(id: itemID))
+
+        let normalizer = imageNormalizer
+        let assetsDirectory = attachmentStaging.quickNoteAssetsDirectory
+        attachmentTasks[itemID] = Task { @MainActor [weak self] in
+            let outcome = await Self.prepareAttachment(
+                snapshot: snapshot,
+                normalizer: normalizer,
+                assetsDirectory: assetsDirectory
+            )
+            guard let self else { return }
+            self.finishAttachmentPreparation(itemID: itemID, outcome: outcome)
+        }
+        return true
+    }
+
+    /// 移除附件项：占位态（`reference == nil`）取消其后台任务且不残留暂存文件；已就绪项按引用计数删除暂存文件并触发重新归档。
+    public func removeAttachment(id: String) {
+        guard let index = attachments.firstIndex(where: { $0.id == id }) else { return }
+        let item = attachments.remove(at: index)
+        if let task = attachmentTasks.removeValue(forKey: id) {
+            task.cancel()
+        }
+        clearedSessionReferences = []
+        if let fileName = item.reference?.fileName {
+            pendingRemovedFileNames.insert(fileName)
+            discardStagedFileIfUnreferenced(fileName: fileName)
+            if !attachments.contains(where: { $0.reference?.fileName == fileName }) {
+                hydratedArchiveFileURLs.removeValue(forKey: fileName)
+            }
+        }
+        scheduleDebouncedSave()
+    }
+
     // MARK: - Editing & Debounced Auto-Save
 
     public func updateThought(_ newThought: String) {
@@ -327,7 +408,18 @@ public final class QuickNoteViewModel {
 
     public func selectEntry(_ entry: QuickNoteEntry) {
         flushPendingSave()
+        clearAttachmentsAfterFlush(rememberReferences: false)
+        let hydrated = hydrateArchivedAttachments(from: entry.thought)
         currentEntry = entry
+        currentEntry.thought = hydrated.thought
+        attachments = hydrated.items
+        hydratedArchiveFileURLs = hydrated.sourceURLs
+        for item in hydrated.items {
+            if let fileName = item.reference?.fileName {
+                archivedFileNameByStagedFileName[fileName] = fileName
+            }
+        }
+        attachmentNoticeMessage = nil
         if let ch = entry.chapter {
             chapter = ch
         }
@@ -336,6 +428,7 @@ public final class QuickNoteViewModel {
 
     public func startNewEntry() {
         flushPendingSave()
+        clearAttachmentsAfterFlush(rememberReferences: false)
         let isReading = nonReadingArchiveTarget == nil
         currentEntry = QuickNoteEntry(
             chapter: isReading && !chapter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? chapter : nil,
@@ -364,21 +457,23 @@ public final class QuickNoteViewModel {
         let template = preferencesStore.current.promptTemplate
 
         if mode == .currentEntryOnly {
-            guard !currentEntry.isEmpty else {
+            guard hasDraftContent else {
                 showCopyFeedback("当前条为空，请先输入想法或摘录")
                 return
             }
             flushPendingSave()
+            let entryForCopy = archivedEntry(from: currentEntry, references: currentEntryAttachmentReferences)
             let singleDoc = BookNoteDocument(
                 frontmatter: BookFrontmatter(book: title, sourceURL: sourceURL),
-                entries: [currentEntry],
+                entries: [entryForCopy],
                 fileURL: dir.appendingPathComponent("\(FilenameSanitizer.sanitize(title)).md")
             )
             let prompt = promptAssembler.assemble(
                 document: singleDoc,
                 mode: .currentEntryOnly,
                 currentEntryID: currentEntry.id,
-                template: template
+                template: template,
+                baseDirectory: dir
             )
             clipboard.writePlainText(prompt)
             showCopyFeedback("已复制当前速记与 Prompt")
@@ -413,7 +508,8 @@ public final class QuickNoteViewModel {
             document: doc,
             mode: .allUnorganized,
             currentEntryID: currentEntry.id,
-            template: template
+            template: template,
+            baseDirectory: dir
         )
         clipboard.writePlainText(prompt)
         showCopyFeedback("已复制本书未整理速记与 Prompt")
@@ -442,7 +538,7 @@ public final class QuickNoteViewModel {
         let template = ""
 
         if mode == .currentEntryOnly {
-            guard !currentEntry.isEmpty else {
+            guard hasDraftContent else {
                 showCopyFeedback("当前条为空，请先输入想法或摘录")
                 return
             }
@@ -452,7 +548,8 @@ public final class QuickNoteViewModel {
                 entries: [entry],
                 mode: .currentEntryOnly,
                 currentEntryID: entry.id,
-                template: template
+                template: template,
+                baseDirectory: dir
             )
             clipboard.writePlainText(prompt)
             showCopyFeedback("已复制当前条目与 Prompt")
@@ -483,16 +580,18 @@ public final class QuickNoteViewModel {
             entries: entries,
             mode: .allUnorganized,
             currentEntryID: currentEntry.id,
-            template: template
+            template: template,
+            baseDirectory: dir
         )
         clipboard.writePlainText(prompt)
         showCopyFeedback("已复制未整理条目与 Prompt")
     }
 
     private func prepareEntryForNewSession(quote: String?) {
-        if !currentEntry.isEmpty {
+        if hasDraftContent {
             flushPendingSave()
         }
+        clearAttachmentsAfterFlush(rememberReferences: false)
         let cleanQuote = quote?.trimmingCharacters(in: .whitespacesAndNewlines)
         let isReading = nonReadingArchiveTarget == nil
         let trimmedChapter = chapter.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -592,7 +691,8 @@ public final class QuickNoteViewModel {
     }
 
     private func persistCurrentEntrySync() {
-        guard !currentEntry.isEmpty else {
+        let references = currentEntryAttachmentReferences
+        guard !currentEntry.isEmpty || !references.isEmpty else {
             saveState = .idle
             return
         }
@@ -604,10 +704,17 @@ public final class QuickNoteViewModel {
         if let target = nonReadingArchiveTarget {
             currentEntry.source = nonReadingSource(for: target)
             currentEntry.chapter = nil
+            let noteFileURL = dir.appendingPathComponent("\(target.sanitizedFileName).md", isDirectory: false)
             do {
-                let doc = try nonReadingStore.upsertEntry(currentEntry, target: target, in: dir)
+                let entry = try entryByMaterializingAttachments(
+                    currentEntry,
+                    references: references,
+                    noteFileURL: noteFileURL
+                )
+                let doc = try nonReadingStore.upsertEntry(entry, target: target, in: dir)
                 unorganizedEntries = doc.entries.filter { $0.status == .raw }
                 saveState = .saved(Date())
+                rollbackRemovedAssetFiles(noteFileURL: doc.fileURL)
             } catch {
                 saveState = .error("无法写入笔记目录：\(dir.path)")
             }
@@ -615,30 +722,333 @@ public final class QuickNoteViewModel {
         }
 
         currentEntry.source = .reading
+        let title = effectiveBookTitle()
         let context = ReadingContext(
             sourceApp: sourceApp,
             bundleIdentifier: bundleIdentifier,
-            bookTitle: effectiveBookTitle(),
+            bookTitle: title,
             chapter: chapter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : chapter,
             author: author,
             sourceURL: sourceURL,
             isFallbackUnclassified: isFallbackUnclassified
         )
+        let noteFileURL = dir.appendingPathComponent("\(FilenameSanitizer.sanitize(title)).md", isDirectory: false)
 
         do {
-            let doc = try noteStore.upsertEntry(currentEntry, context: context, in: dir)
+            let entry = try entryByMaterializingAttachments(
+                currentEntry,
+                references: references,
+                noteFileURL: noteFileURL
+            )
+            let doc = try noteStore.upsertEntry(entry, context: context, in: dir)
             unorganizedEntries = doc.entries.filter { $0.status == .raw }
             saveState = .saved(Date())
+            rollbackRemovedAssetFiles(noteFileURL: doc.fileURL)
         } catch {
             saveState = .error("无法写入笔记目录：\(dir.path)")
         }
+    }
+
+    // MARK: - Attachment Archive / Rollback Helpers
+
+    /// 当前条目应归档 / 复制的图片引用：优先取内存附件项；会话结束后沿用清空前记住的引用保证重复落盘内容一致。
+    private var currentEntryAttachmentReferences: [AttachmentReference] {
+        if attachments.isEmpty, !clearedSessionReferences.isEmpty {
+            return clearedSessionReferences
+        }
+        return attachments.compactMap(\.reference)
+    }
+
+    // MARK: - Archived Entry Attachment Hydration
+
+    /// 从归档条目的正文解析 `![](assets/<文件名>)` 行：从编辑区剥离路径行，按笔记同级 `assets/` 还原缩略图附件项。
+    /// 仅解析文件存在且文件名合规的 `assets/` 相对引用；其它文本（外链、缺失文件、普通正文）原样保留。
+    private func hydrateArchivedAttachments(
+        from thought: String
+    ) -> (thought: String, items: [DraftAttachmentItem], sourceURLs: [String: URL]) {
+        guard thought.contains("![") else {
+            return (thought, [], [:])
+        }
+        let assetsDirectory = preferencesStore.current.notesDirectoryURL
+            .appendingPathComponent(NoteAttachmentStore.assetsDirectoryName, isDirectory: true)
+        let lines = thought.components(separatedBy: "\n")
+        var keptLines: [String] = []
+        var items: [DraftAttachmentItem] = []
+        var sourceURLs: [String: URL] = [:]
+
+        for line in lines {
+            guard let fileName = Self.assetFileName(inPureImageLine: line),
+                  let format = Self.attachmentFormat(forFileName: fileName),
+                  let fileURL = NoteAttachmentStore.fileURL(for: fileName, in: assetsDirectory),
+                  FileManager.default.fileExists(atPath: fileURL.path),
+                  let data = try? Data(contentsOf: fileURL) else {
+                keptLines.append(line)
+                continue
+            }
+            let reference = AttachmentReference(
+                id: UUID().uuidString,
+                fileName: fileName,
+                format: format
+            )
+            let thumbnail = imageNormalizer.thumbnail(
+                for: data,
+                maxPixel: attachmentThumbnailMaxPixel
+            )
+            items.append(
+                DraftAttachmentItem(
+                    id: reference.id,
+                    reference: reference,
+                    thumbnail: thumbnail
+                )
+            )
+            sourceURLs[fileName] = fileURL
+        }
+
+        guard !items.isEmpty else {
+            return (thought, [], [:])
+        }
+
+        var cleanedThought = keptLines.joined(separator: "\n")
+        while let last = cleanedThought.last,
+              last == "\n" || last == "\r" || last == " " || last == "\t" {
+            cleanedThought.removeLast()
+        }
+        return (cleanedThought, items, sourceURLs)
+    }
+
+    private static func assetFileName(inPureImageLine line: String) -> String? {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("!["), trimmed.hasSuffix(")"),
+              let separator = trimmed.range(of: "](") else {
+            return nil
+        }
+        var target = String(trimmed[separator.upperBound..<trimmed.index(before: trimmed.endIndex)])
+            .trimmingCharacters(in: .whitespaces)
+        guard !target.contains("\n"), !target.contains("\r") else { return nil }
+        if target.hasPrefix("<"), target.hasSuffix(">") {
+            target = String(target.dropFirst().dropLast())
+        }
+        let prefix = "\(NoteAttachmentStore.assetsDirectoryName)/"
+        guard target.hasPrefix(prefix) else { return nil }
+        let fileName = String(target.dropFirst(prefix.count))
+        guard AttachmentFileNamePolicy.isValidFileName(fileName),
+              attachmentFormat(forFileName: fileName) != nil else {
+            return nil
+        }
+        return fileName
+    }
+
+    private static func attachmentFormat(forFileName fileName: String) -> AttachmentFormat? {
+        switch (fileName as NSString).pathExtension.lowercased() {
+        case "png":
+            return .png
+        case "jpg":
+            return .jpeg
+        case "gif":
+            return .gif
+        default:
+            return nil
+        }
+    }
+
+    /// 组合条目正文：`thought` +（有附件时空一行）+ 每条 `![](assets/<fileName>)` 一行。
+    private func archivedEntry(from entry: QuickNoteEntry, references: [AttachmentReference]) -> QuickNoteEntry {
+        guard !references.isEmpty else { return entry }
+        var updated = entry
+        let imageLines = references.map { reference -> String in
+            let fileName = archivedFileNameByStagedFileName[reference.fileName] ?? reference.fileName
+            return MarkdownImageSyntax.imageLine(
+                path: "\(NoteAttachmentStore.assetsDirectoryName)/\(fileName)"
+            )
+        }.joined(separator: "\n")
+        let baseThought = entry.thought.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.thought = baseThought.isEmpty ? imageLines : "\(baseThought)\n\n\(imageLines)"
+        return updated
+    }
+
+    /// 把暂存图片 `materialize` 到笔记文件同级 `assets/` 并组合正文；任一步失败抛出以便保留草稿与暂存文件。
+    private func entryByMaterializingAttachments(
+        _ entry: QuickNoteEntry,
+        references: [AttachmentReference],
+        noteFileURL: URL
+    ) throws -> QuickNoteEntry {
+        guard !references.isEmpty else { return entry }
+        let assetsDirectory = noteFileURL
+            .deletingLastPathComponent()
+            .appendingPathComponent(NoteAttachmentStore.assetsDirectoryName, isDirectory: true)
+
+        for reference in references {
+            if let hydratedURL = hydratedArchiveFileURLs[reference.fileName],
+               isInSameAssetsDirectory(hydratedURL, assetsDirectory),
+               FileManager.default.fileExists(atPath: hydratedURL.path) {
+                // 切换条目还原的既有归档图片：目标 `assets/` 内文件已存在，直接保留原文件名与字节。
+                archivedFileNameByStagedFileName[reference.fileName] = reference.fileName
+                continue
+            }
+            let sourceURL = stagedFileURL(for: reference.fileName)
+            guard let data = try? Data(contentsOf: sourceURL) else {
+                throw NoteStorageError.readFailed("无法读取草稿图片暂存文件：\(reference.fileName)")
+            }
+            let materialized = try NoteAttachmentStore.materialize(
+                data: data,
+                format: reference.format,
+                pixelWidth: reference.pixelWidth,
+                pixelHeight: reference.pixelHeight,
+                into: assetsDirectory
+            )
+            archivedFileNameByStagedFileName[reference.fileName] = materialized.fileName
+        }
+        return archivedEntry(from: entry, references: references)
+    }
+
+    /// 归档成功后回滚已移除附件：仅当该笔记文件全文不再引用该 `fileName` 时定向删除 `assets/` 文件。
+    private func rollbackRemovedAssetFiles(noteFileURL: URL) {
+        guard !pendingRemovedFileNames.isEmpty else { return }
+        let assetsDirectory = noteFileURL
+            .deletingLastPathComponent()
+            .appendingPathComponent(NoteAttachmentStore.assetsDirectoryName, isDirectory: true)
+        let content = (try? String(contentsOf: noteFileURL, encoding: .utf8)) ?? ""
+        for stagedFileName in Array(pendingRemovedFileNames) {
+            let fileName = archivedFileNameByStagedFileName[stagedFileName] ?? stagedFileName
+            if !content.contains(fileName) {
+                NoteAttachmentStore.removeFile(named: fileName, in: assetsDirectory)
+                pendingRemovedFileNames.remove(stagedFileName)
+            }
+        }
+    }
+
+    private func stagedFileURL(for fileName: String) -> URL {
+        stagedFileURLs[fileName]
+            ?? hydratedArchiveFileURLs[fileName]
+            ?? attachmentStaging.quickNoteAssetsDirectory.appendingPathComponent(fileName, isDirectory: false)
+    }
+
+    private func isInSameAssetsDirectory(_ fileURL: URL, _ assetsDirectory: URL) -> Bool {
+        fileURL.standardizedFileURL.deletingLastPathComponent().standardizedFileURL
+            == assetsDirectory.standardizedFileURL
+    }
+
+    /// 按当前会话附件项引用计数删除暂存文件：仍有其它附件项引用同一 `fileName` 时保留。
+    private func discardStagedFileIfUnreferenced(fileName: String) {
+        let stillReferenced = attachments.contains { $0.reference?.fileName == fileName }
+        guard !stillReferenced else { return }
+        let url = stagedFileURLs[fileName]
+            ?? attachmentStaging.quickNoteAssetsDirectory.appendingPathComponent(fileName, isDirectory: false)
+        if FileManager.default.fileExists(atPath: url.path) {
+            try? FileManager.default.removeItem(at: url)
+        }
+        stagedFileURLs.removeValue(forKey: fileName)
+    }
+
+    /// 会话结束 / 条目切换：`flushPendingSave` 之后清空附件项并删除无引用暂存文件。
+    /// - `rememberReferences`: 收起浮窗后 `currentEntry` 仍保留，记住引用使重复归档不丢图片行；
+    /// - `retainOnError`: 归档失败时保留附件 / 缩略图 / 暂存文件以便重试（`saveState == .error`）。
+    private func clearAttachmentsAfterFlush(rememberReferences: Bool, retainOnError: Bool = false) {
+        if case .error = saveState, retainOnError { return }
+        let hasLiveAttachments = !attachments.isEmpty || !attachmentTasks.isEmpty
+        if hasLiveAttachments {
+            let references = attachments.compactMap(\.reference)
+            for task in attachmentTasks.values {
+                task.cancel()
+            }
+            attachmentTasks.removeAll()
+            attachments.removeAll()
+            let fileNames = Set(stagedFileURLs.keys).union(references.map(\.fileName))
+            for fileName in fileNames {
+                discardStagedFileIfUnreferenced(fileName: fileName)
+            }
+            if rememberReferences {
+                clearedSessionReferences = references
+            }
+        }
+        if !rememberReferences {
+            clearedSessionReferences = []
+            hydratedArchiveFileURLs.removeAll()
+        }
+    }
+
+    private func finishAttachmentPreparation(itemID: String, outcome: AttachmentPreparationOutcome) {
+        attachmentTasks.removeValue(forKey: itemID)
+
+        switch outcome {
+        case let .ready(prepared):
+            stagedFileURLs[prepared.reference.fileName] = prepared.stagedFileURL
+            guard let index = attachments.firstIndex(where: { $0.id == itemID }) else {
+                discardStagedFileIfUnreferenced(fileName: prepared.reference.fileName)
+                return
+            }
+            attachments[index].reference = prepared.reference
+            attachments[index].thumbnail = prepared.thumbnail
+            attachments[index].failureMessage = nil
+            scheduleDebouncedSave()
+
+        case .normalizationFailed:
+            attachments.removeAll { $0.id == itemID }
+            presentAttachmentNotice("无法读取剪贴板图片")
+
+        case let .stagingFailed(detail):
+            attachments.removeAll { $0.id == itemID }
+            presentAttachmentNotice("无法暂存剪贴板图片：\(detail)")
+
+        case let .cancelled(stagedFileURL):
+            if let stagedFileURL {
+                let fileName = stagedFileURL.lastPathComponent
+                stagedFileURLs[fileName] = stagedFileURL
+                discardStagedFileIfUnreferenced(fileName: fileName)
+            }
+        }
+    }
+
+    private func presentAttachmentNotice(_ message: String) {
+        attachmentNoticeMessage = message
+        showCopyFeedback(message)
+    }
+
+    /// 后台执行归一化 → 暂存落盘 → 缩略图（非隔离 async 函数运行在全局并发执行器，不阻塞主线程）。
+    private nonisolated static func prepareAttachment(
+        snapshot: ClipboardImageSnapshot,
+        normalizer: any ImageFormatNormalizing,
+        assetsDirectory: URL
+    ) async -> AttachmentPreparationOutcome {
+        if Task.isCancelled {
+            return .cancelled(stagedFileURL: nil)
+        }
+        guard let normalized = normalizer.normalize(snapshot) else {
+            return .normalizationFailed
+        }
+        if Task.isCancelled {
+            return .cancelled(stagedFileURL: nil)
+        }
+        let reference: AttachmentReference
+        do {
+            reference = try NoteAttachmentStore.materialize(
+                data: normalized.data,
+                format: normalized.format,
+                pixelWidth: normalized.pixelWidth,
+                pixelHeight: normalized.pixelHeight,
+                into: assetsDirectory
+            )
+        } catch {
+            return .stagingFailed(error.localizedDescription)
+        }
+        let fileURL = assetsDirectory.appendingPathComponent(reference.fileName, isDirectory: false)
+        if Task.isCancelled {
+            return .cancelled(stagedFileURL: fileURL)
+        }
+        let thumbnail = normalizer.thumbnail(
+            for: normalized.data,
+            maxPixel: attachmentThumbnailMaxPixel
+        )
+        return .ready(
+            PreparedAttachment(reference: reference, thumbnail: thumbnail, stagedFileURL: fileURL)
+        )
     }
 
     private func normalizedCurrentEntryForNonReading(target: NonReadingArchiveTarget) -> QuickNoteEntry {
         var entry = currentEntry
         entry.source = nonReadingSource(for: target)
         entry.chapter = nil
-        return entry
+        return archivedEntry(from: entry, references: currentEntryAttachmentReferences)
     }
 
     private func nonReadingSource(for target: NonReadingArchiveTarget) -> QuickNoteSource {
@@ -719,4 +1129,15 @@ private struct ContextCapturerForegroundResolver: ForegroundContextResolving {
             bundleIdentifier: context.bundleIdentifier
         )
     }
+}
+
+/// 缩略图最大边（`design.md` 2.2.2：固定 256px）。
+private let attachmentThumbnailMaxPixel = 256
+
+/// 后台附件准备结果（跨执行器回传主线程）。
+private enum AttachmentPreparationOutcome: Sendable {
+    case ready(PreparedAttachment)
+    case normalizationFailed
+    case stagingFailed(String)
+    case cancelled(stagedFileURL: URL?)
 }

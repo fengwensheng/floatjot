@@ -24,12 +24,21 @@ public struct PromptBoardPanelView: View {
                 errorBanner(message: message)
             }
 
+            if let notice = viewModel.attachmentNoticeMessage {
+                attachmentNoticeBar(message: notice) {
+                    viewModel.attachmentNoticeMessage = nil
+                }
+            }
+
             if viewModel.manualPathPromptVisible {
                 manualPathBar
                 Divider().overlay(StationeryTheme.hairlineBorder)
             }
 
             editorArea
+            if !viewModel.attachments.isEmpty {
+                attachmentStrip
+            }
             Divider().overlay(StationeryTheme.hairlineBorder)
             footerBar
         }
@@ -89,7 +98,7 @@ public struct PromptBoardPanelView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(StationeryTheme.inkSecondary)
-            .disabled(viewModel.draftText.isEmpty)
+            .disabled(!hasBoardDraftContent)
             .help("清空白板草稿")
         }
         .padding(.horizontal, 14)
@@ -199,11 +208,53 @@ public struct PromptBoardPanelView: View {
                 set: { viewModel.selectedRange = $0 }
             ),
             focusToken: viewModel.focusToken,
-            placeholder: "在此组织要交给 AI 的 Prompt…（选中 Typora 章节后按摘录快捷键可插入 @路径#章节）"
+            placeholder: "在此组织要交给 AI 的 Prompt…（选中 Typora 章节后按摘录快捷键可插入 @路径#章节）",
+            onPasteCommand: { viewModel.handlePasteCommand() }
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    /// 轻量缩略图条：仅在草稿已有附件时出现（无附件不占位、不改变现有布局）。
+    private var attachmentStrip: some View {
+        DraftAttachmentList(items: viewModel.attachments) { id in
+            viewModel.removeAttachment(id: id)
+        }
+    }
+
+    /// 白板草稿是否非空：纯文本 / 仅图片（无文字）均视为非空可复制、可清空。
+    private var hasBoardDraftContent: Bool {
+        !viewModel.draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !viewModel.attachments.isEmpty
+    }
+
+    /// 粘贴失败的可读提示（解码失败 / 暂存写入失败），不阻断编辑与下一次粘贴。
+    private func attachmentNoticeBar(
+        message: String,
+        onDismiss: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.circle")
+                .font(.system(size: 11))
+                .foregroundStyle(StationeryTheme.bookmarkAccent)
+            Text(message)
+                .font(.system(size: 11))
+                .foregroundStyle(StationeryTheme.inkPrimary)
+                .lineLimit(2)
+            Spacer()
+            Button {
+                onDismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(StationeryTheme.inkSecondary)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background(StationeryTheme.surfaceElevated)
     }
 
     private var footerBar: some View {
@@ -242,7 +293,7 @@ public struct PromptBoardPanelView: View {
             .buttonStyle(.borderedProminent)
             .tint(StationeryTheme.bookmarkAccent)
             .controlSize(.small)
-            .disabled(viewModel.draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(!hasBoardDraftContent)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)

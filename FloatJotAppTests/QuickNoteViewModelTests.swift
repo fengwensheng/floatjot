@@ -3,6 +3,19 @@ import NoteCore
 import Testing
 @testable import FloatJot
 
+@MainActor
+private func quickNoteWaitUntil(
+    timeout: TimeInterval = 3,
+    _ condition: () -> Bool
+) async -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+        if condition() { return true }
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+    return condition()
+}
+
 private final class MockContextCapturer: ContextCapturing, @unchecked Sendable {
     var contextToReturn: ReadingContext = .unclassified()
     var selectionToReturn: SelectionCaptureResult = .empty
@@ -139,8 +152,8 @@ struct QuickNoteViewModelTests {
         #expect(h.vm.currentEntry.quote == nil)
 
         h.vm.updateThought("第二条纯想法")
-        try await Task.sleep(for: .milliseconds(90))
-        #expect(h.vm.unorganizedEntries.count == 2)
+        let savedSecond = await quickNoteWaitUntil { h.vm.unorganizedEntries.count == 2 }
+        #expect(savedSecond)
 
         // 3. 回看并切换编辑第一条未整理条目
         let first = h.vm.unorganizedEntries[0]
@@ -251,7 +264,8 @@ struct QuickNoteViewModelTests {
 
         // 不手动调用 refreshPermissions，等待轮询自动发现权限已授予
         h.capturer.permissionsToReturn = PermissionSnapshot(accessibilityGranted: true)
-        try await Task.sleep(for: .milliseconds(120))
+        let cleared = await quickNoteWaitUntil { h.vm.permissionBannerMessage == nil }
+        #expect(cleared)
         #expect(h.vm.permissionBannerMessage == nil)
         #expect(h.vm.permissionBannerKind == nil)
 

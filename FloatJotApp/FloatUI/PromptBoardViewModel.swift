@@ -43,6 +43,13 @@ public final class PromptBoardViewModel {
     public var manualPathHintFileName: String?
     public var pendingManualSelection: String?
 
+    // MARK: 004-clipboard-image-paste 白板图片附件状态
+
+    /// 白板草稿的附件项（占位中 → 就绪）；随草稿 sidecar 持久化并在重开 / 重启时恢复。
+    public var attachments: [DraftAttachmentItem] = []
+    /// 最近一次粘贴失败的可读提示（解码失败 / 暂存写入失败）。
+    public var attachmentNoticeMessage: String?
+
     public var draftStoragePath: String {
         draftStore.storageURL.path
     }
@@ -58,10 +65,15 @@ public final class PromptBoardViewModel {
     private let contextCapturer: ContextCapturing
     private let fileLoader: @Sendable (String) throws -> String
     private let debounceDuration: Duration
+    private let clipboardImageReader: ClipboardImageReading
+    private let imageNormalizer: ImageFormatNormalizing
+    private let attachmentStaging: DraftAttachmentStaging
 
     private var debounceTask: Task<Void, Never>?
     private var feedbackTask: Task<Void, Never>?
     private nonisolated(unsafe) var preferencesObserverID: UUID?
+    /// 占位附件项 → 后台准备任务（移除占位项时取消）。
+    private var attachmentTasks: [String: Task<Void, Never>] = [:]
 
     public init(
         markdownContextProvider: MarkdownEditorContextProviding,
@@ -72,6 +84,9 @@ public final class PromptBoardViewModel {
         fileLoader: @escaping @Sendable (String) throws -> String = { path in
             try String(contentsOfFile: path, encoding: .utf8)
         },
+        clipboardImageReader: ClipboardImageReading = SystemClipboardImageReader(),
+        imageNormalizer: ImageFormatNormalizing = DefaultImageFormatNormalizer(),
+        attachmentStaging: DraftAttachmentStaging = DraftAttachmentStaging(),
         debounceDuration: Duration = .milliseconds(400)
     ) {
         self.markdownContextProvider = markdownContextProvider
@@ -81,10 +96,19 @@ public final class PromptBoardViewModel {
         self.contextCapturer = contextCapturer
         self.fileLoader = fileLoader
         self.debounceDuration = debounceDuration
+        self.clipboardImageReader = clipboardImageReader
+        self.imageNormalizer = imageNormalizer
+        self.attachmentStaging = attachmentStaging
 
         let loadedDraft = draftStore.load()
         self.draftText = loadedDraft.text
         self.selectedRange = NSRange(location: (loadedDraft.text as NSString).length, length: 0)
+        // 草稿恢复：按暂存目录校验文件存在，缺失的附件静默丢弃（sidecar 损坏时 `load()` 已按空附件处理）。
+        self.attachments = Self.restoreAttachments(
+            from: loadedDraft.attachments,
+            assetsDirectory: attachmentStaging.promptBoardAssetsDirectory,
+            normalizer: imageNormalizer
+        )
 
         let prefs = preferencesStore.current
         self.copyMode = prefs.promptBoardCopyMode
@@ -159,12 +183,25 @@ public final class PromptBoardViewModel {
     public func resetDraft() {
         debounceTask?.cancel()
         debounceTask = nil
+        let referencedFileNames = Set(attachments.compactMap { $0.reference?.fileName })
+        for task in attachmentTasks.values {
+            task.cancel()
+        }
+        attachmentTasks.removeAll()
+        attachments.removeAll()
+        attachmentNoticeMessage = nil
         draftText = ""
         selectedRange = NSRange(location: 0, length: 0)
         manualPathPromptVisible = false
         manualPathInput = ""
         manualPathHintFileName = nil
         pendingManualSelection = nil
+        for fileName in referencedFileNames {
+            NoteAttachmentStore.removeFile(
+                named: fileName,
+                in: attachmentStaging.promptBoardAssetsDirectory
+            )
+        }
         do {
             try draftStore.reset()
             saveState = .idle
@@ -172,6 +209,45 @@ public final class PromptBoardViewModel {
         } catch {
             saveState = .error("清空白板草稿失败：\(error.localizedDescription)")
         }
+    }
+
+    // MARK: - Clipboard Image Attachments (004)
+
+    /// `Cmd+V` 入口：剪贴板为图片时消费事件（主线程仅取快照 + 追加占位项），否则返回 `false` 回退纯文本粘贴。
+    public func handlePasteCommand() -> Bool {
+        guard let snapshot = clipboardImageReader.snapshotImage() else {
+            return false
+        }
+        attachmentNoticeMessage = nil
+        let itemID = UUID().uuidString
+        attachments.append(DraftAttachmentItem(id: itemID))
+
+        let normalizer = imageNormalizer
+        let assetsDirectory = attachmentStaging.promptBoardAssetsDirectory
+        attachmentTasks[itemID] = Task { @MainActor [weak self] in
+            let outcome = await Self.prepareAttachment(
+                snapshot: snapshot,
+                normalizer: normalizer,
+                assetsDirectory: assetsDirectory
+            )
+            guard let self else { return }
+            self.finishAttachmentPreparation(itemID: itemID, outcome: outcome)
+        }
+        return true
+    }
+
+    /// 移除附件项：占位态（`reference == nil`）取消其后台任务且不残留暂存文件；
+    /// 已就绪项仅在草稿内无其它附件项引用该 `fileName` 时删除暂存文件。
+    public func removeAttachment(id: String) {
+        guard let index = attachments.firstIndex(where: { $0.id == id }) else { return }
+        let item = attachments.remove(at: index)
+        if let task = attachmentTasks.removeValue(forKey: id) {
+            task.cancel()
+        }
+        if let fileName = item.reference?.fileName {
+            discardStagedFileIfUnreferenced(fileName: fileName)
+        }
+        autosaveIfNeeded()
     }
 
     // MARK: - Reference Capture & Insertion
@@ -311,6 +387,7 @@ public final class PromptBoardViewModel {
             draftText,
             mode: copyMode,
             template: templateText,
+            attachments: resolvedAttachmentAbsolutePaths(),
             fileLoader: fileLoader
         )
         guard !rendered.isEmpty else {
@@ -377,12 +454,139 @@ public final class PromptBoardViewModel {
     private func persistDraftSync() {
         saveState = .saving
         do {
-            try draftStore.save(PromptBoardDraft(text: draftText))
+            try draftStore.save(
+                PromptBoardDraft(
+                    text: draftText,
+                    attachments: attachments.compactMap(\.reference)
+                )
+            )
             saveState = .saved(Date())
         } catch {
             // 磁盘写失败时仅提示，不丢内存态
             saveState = .error("白板草稿保存失败（内存内容已保留）：\(error.localizedDescription)")
         }
+    }
+
+    // MARK: - Attachment Helpers (004)
+
+    /// 把当前就绪附件解析为暂存区绝对路径（同一 `fileName` 去重，保留首次出现顺序）。
+    private func resolvedAttachmentAbsolutePaths() -> [String] {
+        var seen: Set<String> = []
+        var paths: [String] = []
+        let assetsDirectory = attachmentStaging.promptBoardAssetsDirectory
+        for item in attachments {
+            guard let fileName = item.reference?.fileName, !seen.contains(fileName) else { continue }
+            seen.insert(fileName)
+            guard let fileURL = NoteAttachmentStore.fileURL(for: fileName, in: assetsDirectory) else { continue }
+            paths.append(fileURL.standardizedFileURL.path)
+        }
+        return paths
+    }
+
+    /// 按当前草稿附件项引用计数删除暂存文件：仍有其它附件项引用同一 `fileName` 时保留。
+    private func discardStagedFileIfUnreferenced(fileName: String) {
+        let stillReferenced = attachments.contains { $0.reference?.fileName == fileName }
+        guard !stillReferenced else { return }
+        NoteAttachmentStore.removeFile(named: fileName, in: attachmentStaging.promptBoardAssetsDirectory)
+    }
+
+    private func finishAttachmentPreparation(itemID: String, outcome: BoardAttachmentPreparationOutcome) {
+        attachmentTasks.removeValue(forKey: itemID)
+
+        switch outcome {
+        case let .ready(prepared):
+            guard let index = attachments.firstIndex(where: { $0.id == itemID }) else {
+                discardStagedFileIfUnreferenced(fileName: prepared.reference.fileName)
+                return
+            }
+            attachments[index].reference = prepared.reference
+            attachments[index].thumbnail = prepared.thumbnail
+            attachments[index].failureMessage = nil
+            autosaveIfNeeded()
+
+        case .normalizationFailed:
+            attachments.removeAll { $0.id == itemID }
+            presentAttachmentNotice("无法读取剪贴板图片")
+
+        case let .stagingFailed(detail):
+            attachments.removeAll { $0.id == itemID }
+            presentAttachmentNotice("无法暂存剪贴板图片：\(detail)")
+
+        case let .cancelled(stagedFileURL):
+            if let stagedFileURL {
+                discardStagedFileIfUnreferenced(fileName: stagedFileURL.lastPathComponent)
+            }
+        }
+    }
+
+    private func presentAttachmentNotice(_ message: String) {
+        attachmentNoticeMessage = message
+        showCopyFeedback(message)
+    }
+
+    /// 从 sidecar 引用恢复附件项：暂存文件缺失 / 非法名静默丢弃，缩略图按 256px 最大边生成。
+    private nonisolated static func restoreAttachments(
+        from references: [AttachmentReference],
+        assetsDirectory: URL,
+        normalizer: any ImageFormatNormalizing
+    ) -> [DraftAttachmentItem] {
+        guard !references.isEmpty else { return [] }
+        return references.compactMap { reference in
+            guard let fileURL = NoteAttachmentStore.fileURL(for: reference.fileName, in: assetsDirectory),
+                  FileManager.default.fileExists(atPath: fileURL.path),
+                  let data = try? Data(contentsOf: fileURL) else {
+                return nil
+            }
+            let thumbnail = normalizer.thumbnail(
+                for: data,
+                maxPixel: promptBoardAttachmentThumbnailMaxPixel
+            )
+            return DraftAttachmentItem(
+                id: reference.id,
+                reference: reference,
+                thumbnail: thumbnail
+            )
+        }
+    }
+
+    /// 后台执行归一化 → 暂存落盘 → 缩略图（非隔离 async 函数运行在全局并发执行器，不阻塞主线程）。
+    private nonisolated static func prepareAttachment(
+        snapshot: ClipboardImageSnapshot,
+        normalizer: any ImageFormatNormalizing,
+        assetsDirectory: URL
+    ) async -> BoardAttachmentPreparationOutcome {
+        if Task.isCancelled {
+            return .cancelled(stagedFileURL: nil)
+        }
+        guard let normalized = normalizer.normalize(snapshot) else {
+            return .normalizationFailed
+        }
+        if Task.isCancelled {
+            return .cancelled(stagedFileURL: nil)
+        }
+        let reference: AttachmentReference
+        do {
+            reference = try NoteAttachmentStore.materialize(
+                data: normalized.data,
+                format: normalized.format,
+                pixelWidth: normalized.pixelWidth,
+                pixelHeight: normalized.pixelHeight,
+                into: assetsDirectory
+            )
+        } catch {
+            return .stagingFailed(error.localizedDescription)
+        }
+        let fileURL = assetsDirectory.appendingPathComponent(reference.fileName, isDirectory: false)
+        if Task.isCancelled {
+            return .cancelled(stagedFileURL: fileURL)
+        }
+        let thumbnail = normalizer.thumbnail(
+            for: normalized.data,
+            maxPixel: promptBoardAttachmentThumbnailMaxPixel
+        )
+        return .ready(
+            PreparedAttachment(reference: reference, thumbnail: thumbnail, stagedFileURL: fileURL)
+        )
     }
 
     private func showCopyFeedback(_ text: String) {
@@ -394,4 +598,15 @@ public final class PromptBoardViewModel {
             self?.copyFeedbackMessage = nil
         }
     }
+}
+
+/// 缩略图最大边（`design.md` 2.2.2：固定 256px）。
+private let promptBoardAttachmentThumbnailMaxPixel = 256
+
+/// 后台附件准备结果（跨执行器回传主线程）。
+private enum BoardAttachmentPreparationOutcome: Sendable {
+    case ready(PreparedAttachment)
+    case normalizationFailed
+    case stagingFailed(String)
+    case cancelled(stagedFileURL: URL?)
 }

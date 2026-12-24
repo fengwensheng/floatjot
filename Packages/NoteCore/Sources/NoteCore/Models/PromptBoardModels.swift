@@ -32,15 +32,34 @@ public enum PromptCopyMode: String, Codable, Equatable, CaseIterable, Sendable {
     case expand
 }
 
-/// Prompt 白板草稿（纯文本，含内联引用标记）。
+/// Prompt 白板草稿（纯文本，含内联引用标记；附件引用存于 sidecar `draft-attachments.json`）。
 public struct PromptBoardDraft: Equatable, Codable, Sendable {
     public var text: String
+    public var attachments: [AttachmentReference]
 
-    public init(text: String = "") {
+    public init(text: String = "", attachments: [AttachmentReference] = []) {
         self.text = text
+        self.attachments = attachments
     }
 
     public var isEmpty: Bool {
         text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text
+        case attachments
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
+        self.attachments = try container.decodeIfPresent([AttachmentReference].self, forKey: .attachments) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(text, forKey: .text)
+        try container.encode(attachments, forKey: .attachments)
     }
 }

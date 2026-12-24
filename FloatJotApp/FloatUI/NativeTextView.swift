@@ -5,6 +5,10 @@ import SwiftUI
 public final class KeyRoutingTextView: NSTextView {
     public var placeholderText: String = "写下此刻的想法…"
 
+    /// `Cmd+V` 拦截回调（004 剪贴板图片粘贴）：
+    /// 返回 `true` 表示已消费该快捷键（不插入任何文本）；返回 `false` / 未设置则回退既有纯文本粘贴。
+    public var onPasteCommand: (() -> Bool)?
+
     public override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard event.type == .keyDown else {
             return super.performKeyEquivalent(with: event)
@@ -21,6 +25,9 @@ public final class KeyRoutingTextView: NSTextView {
                 copy(nil)
                 return true
             case "v":
+                if let onPasteCommand, onPasteCommand() {
+                    return true
+                }
                 pasteAsPlainText(nil)
                 return true
             case "x":
@@ -78,17 +85,20 @@ public struct NativeTextView: NSViewRepresentable {
     public var selectedRange: Binding<NSRange>?
     public var focusToken: Int
     public var placeholder: String
+    public var onPasteCommand: (() -> Bool)?
 
     public init(
         text: Binding<String>,
         selectedRange: Binding<NSRange>? = nil,
         focusToken: Int,
-        placeholder: String = "写下此刻的想法…"
+        placeholder: String = "写下此刻的想法…",
+        onPasteCommand: (() -> Bool)? = nil
     ) {
         self._text = text
         self.selectedRange = selectedRange
         self.focusToken = focusToken
         self.placeholder = placeholder
+        self.onPasteCommand = onPasteCommand
     }
 
     public func makeCoordinator() -> Coordinator {
@@ -106,6 +116,7 @@ public struct NativeTextView: NSViewRepresentable {
         let textView = KeyRoutingTextView()
         textView.delegate = context.coordinator
         textView.placeholderText = placeholder
+        textView.onPasteCommand = onPasteCommand
         textView.isRichText = false
         textView.importsGraphics = false
         textView.allowsUndo = true
@@ -132,6 +143,7 @@ public struct NativeTextView: NSViewRepresentable {
         context.coordinator.parent = self
         guard let textView = context.coordinator.textView else { return }
         textView.placeholderText = placeholder
+        textView.onPasteCommand = onPasteCommand
 
         // 保护中文输入法拼音组合态不被外部状态刷新打断
         if !textView.hasMarkedText() && textView.string != text {

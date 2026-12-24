@@ -38,6 +38,15 @@
 		17AACA34A35EE872D2C5C859 /* QuickNoteViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E78C239D45B5AEF79BFD9CFB /* QuickNoteViewModelTests.swift */; };
 		43B184778256454213C0C517 /* SettingsIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DC23CCA3ED361D74F76A6B6 /* SettingsIntegrationTests.swift */; };
 		B00200040000000000000004 /* PromptBoardIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00200040000000000000004 /* PromptBoardIntegrationTests.swift */; };
+		B00300010000000000000001 /* ClipboardImageReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00300010000000000000001 /* ClipboardImageReader.swift */; };
+		B00300020000000000000002 /* ImageFormatNormalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00300020000000000000002 /* ImageFormatNormalizer.swift */; };
+		B00300030000000000000003 /* DraftAttachmentStaging.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00300030000000000000003 /* DraftAttachmentStaging.swift */; };
+		B00300040000000000000004 /* AttachmentTestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00300040000000000000004 /* AttachmentTestSupport.swift */; };
+		B00300050000000000000005 /* ClipboardImageInfrastructureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00300050000000000000005 /* ClipboardImageInfrastructureTests.swift */; };
+		B00300060000000000000006 /* DraftAttachmentList.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00300060000000000000006 /* DraftAttachmentList.swift */; };
+		B00300070000000000000007 /* QuickNoteAttachmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00300070000000000000007 /* QuickNoteAttachmentTests.swift */; };
+		B00300080000000000000008 /* PromptBoardAttachmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00300080000000000000008 /* PromptBoardAttachmentTests.swift */; };
+		B00300090000000000000009 /* PanelAttachmentIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00300090000000000000009 /* PanelAttachmentIntegrationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -85,6 +94,15 @@
 		E78C239D45B5AEF79BFD9CFB /* QuickNoteViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "QuickNoteViewModelTests.swift"; sourceTree = "<group>"; };
 		7DC23CCA3ED361D74F76A6B6 /* SettingsIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsIntegrationTests.swift"; sourceTree = "<group>"; };
 		F00200040000000000000004 /* PromptBoardIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PromptBoardIntegrationTests.swift"; sourceTree = "<group>"; };
+		F00300010000000000000001 /* ClipboardImageReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Infrastructure/ClipboardImageReader.swift"; sourceTree = "<group>"; };
+		F00300020000000000000002 /* ImageFormatNormalizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Infrastructure/ImageFormatNormalizer.swift"; sourceTree = "<group>"; };
+		F00300030000000000000003 /* DraftAttachmentStaging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Infrastructure/DraftAttachmentStaging.swift"; sourceTree = "<group>"; };
+		F00300040000000000000004 /* AttachmentTestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentTestSupport.swift; sourceTree = "<group>"; };
+		F00300050000000000000005 /* ClipboardImageInfrastructureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardImageInfrastructureTests.swift; sourceTree = "<group>"; };
+		F00300060000000000000006 /* DraftAttachmentList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatUI/DraftAttachmentList.swift"; sourceTree = "<group>"; };
+		F00300070000000000000007 /* QuickNoteAttachmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickNoteAttachmentTests.swift; sourceTree = "<group>"; };
+		F00300080000000000000008 /* PromptBoardAttachmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromptBoardAttachmentTests.swift; sourceTree = "<group>"; };
+		F00300090000000000000009 /* PanelAttachmentIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelAttachmentIntegrationTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -145,6 +163,10 @@
 				30E96F080321030E89782522,
 				4C155D49317A73149CC3C552,
 				18D9F8CB75665919FBF59351,
+				F00300010000000000000001,
+				F00300020000000000000002,
+				F00300030000000000000003,
+				F00300060000000000000006,
 			);
 			path = FloatJotApp;
 			sourceTree = "<group>";
@@ -158,6 +180,11 @@
 				E78C239D45B5AEF79BFD9CFB,
 				7DC23CCA3ED361D74F76A6B6,
 				F00200040000000000000004,
+				F00300040000000000000004,
+				F00300050000000000000005,
+				F00300070000000000000007,
+				F00300080000000000000008,
+				F00300090000000000000009,
 			);
 			path = FloatJotAppTests;
 			sourceTree = "<group>";
@@ -297,6 +324,10 @@
 				2B7162DD4B90001C7B41E036 /* MenuBarController.swift in Sources */,
 				E20D65A0880BD5E6BB7E1987 /* SystemClipboardAdapter.swift in Sources */,
 				EF1628C05BD7273D141A4161 /* UserDefaultsPreferencesStore.swift in Sources */,
+				B00300010000000000000001 /* ClipboardImageReader.swift in Sources */,
+				B00300020000000000000002 /* ImageFormatNormalizer.swift in Sources */,
+				B00300030000000000000003 /* DraftAttachmentStaging.swift in Sources */,
+				B00300060000000000000006 /* DraftAttachmentList.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -310,6 +341,11 @@
 				17AACA34A35EE872D2C5C859 /* QuickNoteViewModelTests.swift in Sources */,
 				43B184778256454213C0C517 /* SettingsIntegrationTests.swift in Sources */,
 				B00200040000000000000004 /* PromptBoardIntegrationTests.swift in Sources */,
+				B00300040000000000000004 /* AttachmentTestSupport.swift in Sources */,
+				B00300050000000000000005 /* ClipboardImageInfrastructureTests.swift in Sources */,
+				B00300070000000000000007 /* QuickNoteAttachmentTests.swift in Sources */,
+				B00300080000000000000008 /* PromptBoardAttachmentTests.swift in Sources */,
+				B00300090000000000000009 /* PanelAttachmentIntegrationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

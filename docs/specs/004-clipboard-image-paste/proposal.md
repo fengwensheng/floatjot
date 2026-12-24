@@ -1,6 +1,6 @@
 # [004-clipboard-image-paste] 需求规格（Proposal）
 
-- 状态：已确认
+- 状态：已冻结（2026-12-24）
 - 长期愿景与原则：见 [docs/vision.md](../../vision.md)
 - 全局架构地图：见 [docs/architecture.md](../../architecture.md)
 - UI 原型：启用

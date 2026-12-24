@@ -8,6 +8,28 @@ public protocol NonReadingPromptAssembling: Sendable {
         currentEntryID: String?,
         template: String
     ) -> String
+
+    /// 新增可选 `baseDirectory`：非空时把 `notes` 块中的 `assets/<合规文件名>` 相对引用改写为该目录的绝对路径。
+    func assemble(
+        entries: [QuickNoteEntry],
+        mode: CopyMode,
+        currentEntryID: String?,
+        template: String,
+        baseDirectory: URL?
+    ) -> String
+}
+
+public extension NonReadingPromptAssembling {
+    /// 默认兼容实现：未覆盖 5 参版本的旧实现忽略 `baseDirectory`，保证既有 mock / 实现无需改动即可编译。
+    func assemble(
+        entries: [QuickNoteEntry],
+        mode: CopyMode,
+        currentEntryID: String?,
+        template: String,
+        baseDirectory: URL?
+    ) -> String {
+        assemble(entries: entries, mode: mode, currentEntryID: currentEntryID, template: template)
+    }
 }
 
 /// 产出「来源 + 时间 + 正文」的纯 Markdown 复制文本，让 AI 一眼区分条目来源与个人想法。
@@ -33,6 +55,22 @@ public struct NonReadingPromptAssembler: NonReadingPromptAssembling, Sendable {
         currentEntryID: String?,
         template: String
     ) -> String {
+        assemble(
+            entries: entries,
+            mode: mode,
+            currentEntryID: currentEntryID,
+            template: template,
+            baseDirectory: nil
+        )
+    }
+
+    public func assemble(
+        entries: [QuickNoteEntry],
+        mode: CopyMode,
+        currentEntryID: String?,
+        template: String,
+        baseDirectory: URL?
+    ) -> String {
         let selectedEntries: [QuickNoteEntry]
         switch mode {
         case .allUnorganized:
@@ -45,7 +83,13 @@ public struct NonReadingPromptAssembler: NonReadingPromptAssembling, Sendable {
             }
         }
 
-        let notesBlock = renderEntries(selectedEntries)
+        var notesBlock = renderEntries(selectedEntries)
+        if let baseDirectory {
+            notesBlock = MarkdownImageSyntax.rewritingRelativeAssetPaths(
+                in: notesBlock,
+                baseDirectory: baseDirectory
+            )
+        }
         let activeTemplate = template.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? Self.defaultTemplate
             : template

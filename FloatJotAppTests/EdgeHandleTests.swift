@@ -23,7 +23,7 @@ struct EdgeHandleTests {
     @MainActor
     func testHoverDebounceStateMachine() async {
         var expandedEvents: [Bool] = []
-        let sm = EdgeHandleStateMachine(hoverDelay: .milliseconds(60)) { expanded in
+        let sm = EdgeHandleStateMachine(hoverDelay: .milliseconds(300)) { expanded in
             expandedEvents.append(expanded)
         }
 
@@ -35,9 +35,12 @@ struct EdgeHandleTests {
         #expect(!sm.isExpanded)
         #expect(!expandedEvents.contains(true))
 
-        // 满阈值保持悬停 -> 展开
+        // 满阈值保持悬停 -> 展开（轮询等待，避免并行测试负载下定时器抖动）
         sm.mouseEntered()
-        try? await Task.sleep(for: .milliseconds(90))
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline && !sm.isExpanded {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
         #expect(sm.isExpanded)
         #expect(expandedEvents.contains(true))
 

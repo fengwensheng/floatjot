@@ -1,6 +1,6 @@
 # [004-clipboard-image-paste] 任务拆分与编排（Tasks）
 
-- 状态：已确认
+- 状态：已冻结（2026-12-24）
 - 关联规范：[proposal.md](./proposal.md) · [design.md](./design.md)
 
 ## 1. 总览与编排

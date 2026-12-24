@@ -193,15 +193,59 @@ public struct QuickNotePanelView: View {
                 }
             }
 
+            if let notice = viewModel.attachmentNoticeMessage {
+                attachmentNoticeBar(message: notice) {
+                    viewModel.attachmentNoticeMessage = nil
+                }
+            }
+
             if viewModel.unorganizedEntries.count >= 2 {
                 unorganizedSwitcherBar
                 Divider().overlay(StationeryTheme.hairlineBorder)
             }
 
             editorArea
+            if !viewModel.attachments.isEmpty {
+                attachmentStrip
+            }
             Divider().overlay(StationeryTheme.hairlineBorder)
             footerBar
         }
+    }
+
+    /// 轻量缩略图条：仅在当前会话已有附件时出现（无附件不占位、不改变现有布局）。
+    private var attachmentStrip: some View {
+        DraftAttachmentList(items: viewModel.attachments) { id in
+            viewModel.removeAttachment(id: id)
+        }
+    }
+
+    /// 粘贴失败的可读提示（解码失败 / 暂存写入失败），不阻断编辑与下一次粘贴。
+    private func attachmentNoticeBar(
+        message: String,
+        onDismiss: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.circle")
+                .font(.system(size: 11))
+                .foregroundStyle(StationeryTheme.bookmarkAccent)
+            Text(message)
+                .font(.system(size: 11))
+                .foregroundStyle(StationeryTheme.inkPrimary)
+                .lineLimit(2)
+            Spacer()
+            Button {
+                onDismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(StationeryTheme.inkSecondary)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background(StationeryTheme.surfaceElevated)
     }
 
     private var headerBar: some View {
@@ -509,7 +553,8 @@ public struct QuickNotePanelView: View {
                     set: { viewModel.updateThought($0) }
                 ),
                 focusToken: viewModel.focusToken,
-                placeholder: "写下此刻的想法…（无需手写 Markdown 语法）"
+                placeholder: "写下此刻的想法…（无需手写 Markdown 语法）",
+                onPasteCommand: { viewModel.handlePasteCommand() }
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -534,7 +579,7 @@ public struct QuickNotePanelView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .disabled(viewModel.currentEntry.isEmpty)
+            .disabled(!viewModel.hasDraftContent)
             .help("仅复制当前正在编辑的这一条")
 
             Button {
@@ -577,13 +622,28 @@ public struct QuickNotePanelView: View {
     }
 
     private func entryPreviewTitle(_ entry: QuickNoteEntry) -> String {
-        let source = entry.thought.trimmingCharacters(in: .whitespacesAndNewlines)
+        let source = Self.displayableThought(from: entry.thought)
         if !source.isEmpty {
             return String(source.prefix(12))
         }
         if let quote = entry.quote?.trimmingCharacters(in: .whitespacesAndNewlines), !quote.isEmpty {
             return String(quote.prefix(12))
         }
+        if entry.thought.contains("![") {
+            return "图片"
+        }
         return "新速记"
+    }
+
+    /// 条目切换芯片预览：剥离归档写入的 `![](assets/...)` 图片引用行，避免仅图片条目只显示路径片段。
+    private static func displayableThought(from thought: String) -> String {
+        thought
+            .components(separatedBy: "\n")
+            .filter { line in
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                return !(trimmed.hasPrefix("![") && trimmed.contains("](") && trimmed.hasSuffix(")"))
+            }
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

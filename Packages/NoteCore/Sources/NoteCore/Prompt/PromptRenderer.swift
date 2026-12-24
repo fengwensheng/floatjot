@@ -81,23 +81,41 @@ public enum PromptRenderer {
     ///   - text: 白板当前纯文本。
     ///   - mode: `.reference` 保留引用标记；`.expand` 替换为对应章节原文。
     ///   - template: 可选自定义模板；支持 `{{prompt}}` / `{{content}}` 占位符，若无占位符则作为前缀拼接。
+    ///   - attachments: 已解析的图片绝对路径列表（默认空）；引用展开只作用于 `text`，
+    ///     图片 Markdown 行追加在正文末尾后再套模板。为空时输出与旧版逐字节一致。
     ///   - fileLoader: 根据文件路径读取文本内容的注入闭包。
     public static func render(
         _ text: String,
         mode: PromptCopyMode,
         template: String? = nil,
+        attachments: [String] = [],
         fileLoader: (String) throws -> String
     ) -> String {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let imageLines: [String] = attachments
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .map { MarkdownImageSyntax.imageLine(path: $0) }
+
+        guard !trimmedText.isEmpty || !imageLines.isEmpty else {
             return ""
         }
 
-        let body: String
-        switch mode {
-        case .reference:
-            body = text
-        case .expand:
-            body = expandReferences(in: text, fileLoader: fileLoader)
+        var body: String
+        if trimmedText.isEmpty {
+            body = ""
+        } else {
+            switch mode {
+            case .reference:
+                body = text
+            case .expand:
+                body = expandReferences(in: text, fileLoader: fileLoader)
+            }
+        }
+
+        if !imageLines.isEmpty {
+            let imageBlock = imageLines.joined(separator: "\n")
+            body = body.isEmpty ? imageBlock : body + "\n\n" + imageBlock
         }
 
         guard let rawTemplate = template?.trimmingCharacters(in: .whitespacesAndNewlines),

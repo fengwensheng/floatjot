@@ -24,6 +24,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var foregroundContextResolver: ForegroundContextResolving!
     private var promptBoardDraftStore: FilePromptBoardDraftStore!
     private var clipboardAdapter: SystemClipboardAdapter!
+    private var draftAttachmentStaging: DraftAttachmentStaging!
+    private var clipboardImageReader: SystemClipboardImageReader!
+    private var imageFormatter: DefaultImageFormatNormalizer!
     private var viewModel: QuickNoteViewModel!
     private var promptBoardViewModel: PromptBoardViewModel!
 
@@ -46,6 +49,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         foregroundContextResolver = contextCaptureService
         promptBoardDraftStore = FilePromptBoardDraftStore()
         clipboardAdapter = SystemClipboardAdapter()
+        draftAttachmentStaging = DraftAttachmentStaging()
+        clipboardImageReader = SystemClipboardImageReader()
+        imageFormatter = DefaultImageFormatNormalizer()
+
+        // 启动清理：清空速记暂存目录（不跨重启恢复）+ 按 sidecar 剩余引用清理白板暂存孤儿文件（ADR-010 决定 3）。
+        // 引用集合在启动时同步取 sidecar 引用（先于任何新粘贴），磁盘 IO 放后台。
+        let staging = draftAttachmentStaging!
+        let promptBoardReferencedFileNames = Set(promptBoardDraftStore.load().attachments.map(\.fileName))
+        Task.detached(priority: .utility) {
+            staging.resetQuickNoteStaging()
+            staging.cleanupPromptBoardOrphans(referenced: promptBoardReferencedFileNames)
+        }
 
         viewModel = QuickNoteViewModel(
             contextCapturer: contextCaptureService,
@@ -55,7 +70,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferencesStore: preferencesStore,
             nonReadingStore: nonReadingNoteRepository,
             nonReadingAssembler: nonReadingPromptAssembler,
-            foregroundContextResolver: foregroundContextResolver
+            foregroundContextResolver: foregroundContextResolver,
+            clipboardImageReader: clipboardImageReader,
+            imageNormalizer: imageFormatter,
+            attachmentStaging: staging
         )
 
         promptBoardViewModel = PromptBoardViewModel(
@@ -63,7 +81,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             draftStore: promptBoardDraftStore,
             clipboard: clipboardAdapter,
             preferencesStore: preferencesStore,
-            contextCapturer: contextCaptureService
+            contextCapturer: contextCaptureService,
+            clipboardImageReader: clipboardImageReader,
+            imageNormalizer: imageFormatter,
+            attachmentStaging: staging
         )
 
         let rootView = QuickNotePanelView(
